@@ -143,9 +143,25 @@ private val rawExtensions = setOf(
     "srw", "3fr", "fff", "iiq", "dcr", "kdc", "erf", "mef", "mos", "mrw", "x3f", "gpr",
 )
 
+/**
+ * Raw files, by the type the gallery gives them (MediaStore's MIME type). Phones list a DNG as
+ * `image/x-adobe-dng` (or `image/dng`); the other raws as `image/x-<maker>-<ext>`, when they say.
+ */
+private val rawMimeTypes = setOf(
+    "image/x-adobe-dng", "image/dng", "image/x-dcraw", "image/x-raw",
+    "image/x-canon-cr2", "image/x-canon-cr3", "image/x-canon-crw", "image/x-nikon-nef", "image/x-nikon-nrw",
+    "image/x-sony-arw", "image/x-sony-srf", "image/x-sony-sr2", "image/x-fuji-raf", "image/x-olympus-orf",
+    "image/x-panasonic-rw2", "image/x-panasonic-raw", "image/x-leica-rwl", "image/x-pentax-pef", "image/x-samsung-srw",
+    "image/x-hasselblad-3fr", "image/x-hasselblad-fff", "image/x-phaseone-iiq", "image/x-kodak-dcr", "image/x-kodak-kdc",
+    "image/x-epson-erf", "image/x-mamiya-mef", "image/x-minolta-mrw", "image/x-sigma-x3f",
+)
+
+/** A gallery photo is a camera raw: by its extension, else by its MIME type. */
+fun isRawDevicePhoto(p: DevicePhoto): Boolean =
+    p.name.substringAfterLast('.', "").lowercase() in rawExtensions || p.mime.lowercase() in rawMimeTypes
+
 /** A gallery photo's kind: `raw` or `jpg`. */
-fun deviceKind(p: DevicePhoto): String =
-    if (p.name.substringAfterLast('.', "").lowercase() in rawExtensions || p.mime == "image/x-adobe-dng" || p.mime == "image/dng") "raw" else "jpg"
+fun deviceKind(p: DevicePhoto): String = if (isRawDevicePhoto(p)) "raw" else "jpg"
 
 /**
  * The Gallery tab's title row, as the reference's: the folder shown (a tap opens the folders) with
@@ -650,6 +666,8 @@ private fun DeviceCell(vm: AppViewModel, p: DevicePhoto, modifier: Modifier) {
             .semantics { selected = chosen },
     ) {
         thumb?.let { Image(it, contentDescription = p.name, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        // a camera raw: a small RAW badge at the top right, as the library's grid marks its raws
+        if (isRawDevicePhoto(p)) RawBadge(Modifier.align(Alignment.TopEnd))
         // choosing: the library's ring at the top left, filled when chosen
         if (vm.selecting) {
             Box(
@@ -660,6 +678,20 @@ private fun DeviceCell(vm: AppViewModel, p: DevicePhoto, modifier: Modifier) {
             ) { if (chosen) MdIcon(MdIcon.Check, "Selected", tint = Color.White, size = 16.dp) }
         }
     }
+}
+
+/** The badge on a camera raw's thumbnail: `RAW` in small white capitals on a dark scrim. */
+@Composable
+private fun RawBadge(modifier: Modifier) {
+    Text(
+        "RAW",
+        color = Color.White,
+        fontFamily = Inter,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        modifier = modifier.padding(4.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+    )
 }
 
 /** Nothing to show on the Gallery tab, and why: a title, a line, and what to do (a button, and maybe a second). */
