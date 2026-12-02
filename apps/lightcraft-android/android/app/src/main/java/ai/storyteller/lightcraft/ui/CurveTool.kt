@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.ToneCurveInfo
 import ai.storyteller.lightcraft.core.pointCurve
 import androidx.compose.foundation.Canvas
@@ -31,11 +32,11 @@ val curveChannels = listOf("parametric", "master", "red", "green", "blue")
 
 /** What a channel is called (its button's description). */
 fun curveChannelName(channel: String) = when (channel) {
-    "parametric" -> "Parametric curve"
-    "master" -> "Point curve"
-    "red" -> "Red channel"
-    "green" -> "Green channel"
-    else -> "Blue channel"
+    "parametric" -> tr(R.string.parametric_curve)
+    "master" -> tr(R.string.point_curve)
+    "red" -> tr(R.string.red_channel)
+    "green" -> tr(R.string.green_channel)
+    else -> tr(R.string.blue_channel)
 }
 
 /** A channel's line colour, as the reference draws its curves. */

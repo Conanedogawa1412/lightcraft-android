@@ -180,7 +180,7 @@ fun DevelopSlider(
     onFinished: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
-    label: String = control.label,
+    label: String = engineText(control.label),
     enabled: Boolean = true,
 ) {
     val scale = remember(control.id, control.min, control.max) { SliderScale.of(control) }

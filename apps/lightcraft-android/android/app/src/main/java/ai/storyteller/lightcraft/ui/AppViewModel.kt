@@ -1,5 +1,7 @@
 package ai.storyteller.lightcraft.ui
 
+import androidx.annotation.StringRes
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.LightcraftApplication
 import ai.storyteller.lightcraft.core.AlbumInfo
 import ai.storyteller.lightcraft.core.Choice
@@ -71,35 +73,44 @@ class UiMessage(val text: String, val actionLabel: String? = null, val action: (
  * The editor's main tools along the bottom, the reference app's row. Labelled, a tool is as wide as
  * the reference's (its label and 17.5 dp, at least 53.5 dp), so they land on its bounds.
  */
-enum class MainTool(val label: String, val icon: Glyph, val labelledWidth: Float = 53.5f) {
-    ACTIONS("Actions", MdIcon.AutoFixHigh),
-    PRESETS("Presets", LcIcon.ToolPresets),
-    CROP("Crop", MdIcon.CropRotate),
-    EDIT("Edit", LcIcon.Sliders),
-    MASKING("Masking", LcIcon.ToolMasking, 55.9f),
-    REMOVE("Remove", LcIcon.ToolRemove, 55.4f),
+enum class MainTool(@StringRes private val labelRes: Int, val icon: Glyph, val labelledWidth: Float = 53.5f) {
+    ACTIONS(R.string.actions, MdIcon.AutoFixHigh),
+    PRESETS(R.string.presets, LcIcon.ToolPresets),
+    CROP(R.string.crop, MdIcon.CropRotate),
+    EDIT(R.string.edit, LcIcon.Sliders),
+    MASKING(R.string.masking, LcIcon.ToolMasking, 55.9f),
+    REMOVE(R.string.remove, LcIcon.ToolRemove, 55.4f);
+
+    /** Its name in the app's language, read when shown. */
+    val label: String get() = tr(labelRes)
 }
 
 /**
  * Actions' row, where Edit's sections go: one-tap edits. The reference's others (enhance, subject,
  * background) need AI models the phone doesn't have; rating is More › Info and rating, as there.
  */
-enum class QuickAction(val label: String, val icon: Glyph, val width: Float = 53.5f) {
-    AUTO("Auto", LcIcon.SectionAuto),
-    FIX_ANGLE("Fix angle", LcIcon.AngleGrid, 57.4f),
+enum class QuickAction(@StringRes private val labelRes: Int, val icon: Glyph, val width: Float = 53.5f) {
+    AUTO(R.string.auto, LcIcon.SectionAuto),
+    FIX_ANGLE(R.string.fix_angle, LcIcon.AngleGrid, 57.4f);
+
+    /** Its name in the app's language, read when shown. */
+    val label: String get() = tr(labelRes)
 }
 
 /** Edit's sections, the row above the tools when Edit is open. */
-enum class EditSection(val label: String, val icon: Glyph, val sections: List<String>) {
-    AUTO("Auto", LcIcon.SectionAuto, emptyList()),
+enum class EditSection(@StringRes private val labelRes: Int, val icon: Glyph, val sections: List<String>) {
+    AUTO(R.string.auto, LcIcon.SectionAuto, emptyList()),
     /** Raws only: the desktop's raw development in one panel (white balance, tone, profile, detail, lens, calibration). */
-    DEVELOP("Develop", LcIcon.Camera, listOf("light", "profile", "detail", "optics", "calibration")),
-    LIGHT("Light", MdIcon.LightMode, listOf("light", "curve")),
-    COLOR("Color", MdIcon.Thermostat, listOf("color", "mixer", "bwMix", "grading")),
-    EFFECTS("Effects", LcIcon.SectionEffects, listOf("effects", "vignette", "grain")),
-    DETAIL("Detail", LcIcon.SectionDetail, listOf("detail")),
-    OPTICS("Optics", LcIcon.SectionOptics, listOf("optics")),
-    PROFILES("Profiles", MdIcon.AutoAwesomeMotion, listOf("profile")),
+    DEVELOP(R.string.develop, LcIcon.Camera, listOf("light", "profile", "detail", "optics", "calibration")),
+    LIGHT(R.string.light, MdIcon.LightMode, listOf("light", "curve")),
+    COLOR(R.string.color, MdIcon.Thermostat, listOf("color", "mixer", "bwMix", "grading")),
+    EFFECTS(R.string.effects, LcIcon.SectionEffects, listOf("effects", "vignette", "grain")),
+    DETAIL(R.string.detail, LcIcon.SectionDetail, listOf("detail")),
+    OPTICS(R.string.optics, LcIcon.SectionOptics, listOf("optics")),
+    PROFILES(R.string.profiles, MdIcon.AutoAwesomeMotion, listOf("profile"));
+
+    /** Its name in the app's language, read when shown. */
+    val label: String get() = tr(labelRes)
 }
 
 /** Edit's sections for [ed]'s photo: Develop only for a raw. */
@@ -466,7 +477,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             runCatching { e.command { execute("export.savePreset", JSONObject().put("name", name.trim()).put("params", JSONObject(choice.json())).toString()) } }
                 .onSuccess {
-                    say("Preset “${name.trim()}” saved")
+                    say(tr(R.string.msg_preset_saved, name.trim()))
                     done()
                 }
                 .onFailure { say(it.message) }
@@ -487,7 +498,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val dir = File(getApplication<Application>().filesDir, "watermarks")
             val file = withContext(Dispatchers.IO) { PhotoFiles.stage(getApplication(), listOf(uri), dir).firstOrNull() }
-            if (file == null) say("That picture couldn't be read") else done(file.absolutePath)
+            if (file == null) say(tr(R.string.that_picture_couldn_t_be_read)) else done(file.absolutePath)
         }
     }
 
@@ -602,7 +613,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             lightcraft.engine.await()
                 .onSuccess { e ->
                     engine = e
-                    e.problem?.let { say("The library couldn't be opened, so this is the demo (nothing is saved): $it") }
+                    e.problem?.let { say(tr(R.string.msg_library_demo, it)) }
                     // the order the library was left in (the engine keeps it with the library)
                     runCatching { JSONObject(e.command { execute("library.state", "") }).optJSONObject("sort") }.getOrNull()?.let {
                         newestFirst = !it.optBoolean("ascending", false)
@@ -621,7 +632,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun say(text: String?, actionLabel: String? = null, action: (() -> Unit)? = null) {
-        messages.trySend(UiMessage(text ?: "Something went wrong", actionLabel, action))
+        messages.trySend(UiMessage(text ?: tr(R.string.something_went_wrong), actionLabel, action))
     }
 
     /**
@@ -630,10 +641,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun sayUndoable(text: String, depth: ULong) {
         val e = engine ?: return
-        say(text, "Undo") {
+        say(text, tr(R.string.undo)) {
             viewModelScope.launch {
                 val undone = runCatching { e.command { undoAt(depth) } }.getOrDefault(false)
-                if (!undone) say("Can't undo that now: other changes came after it")
+                if (!undone) say(tr(R.string.can_t_undo_that_now_other_changes_came_after_it))
                 refreshPhotos()
             }
         }
@@ -717,7 +728,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val dir = File(getApplication<Application>().cacheDir, "profile-import")
             val result = runCatching {
                 val files = withContext(Dispatchers.IO) { PhotoFiles.stage(getApplication(), uris, dir) }
-                if (files.isEmpty()) error("the selected files couldn't be read")
+                if (files.isEmpty()) error(tr(R.string.the_selected_files_couldn_t_be_read))
                 try {
                     JSONObject(e.command { execute("profile.import", JSONObject().put("paths", JSONArray(files.map { it.absolutePath })).toString()) })
                 } finally {
@@ -730,12 +741,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val failed = r.optJSONArray("failed")?.length() ?: 0
                 say(
                     when {
-                        done == 0 -> "No profiles imported: the files aren't .cube looks"
-                        failed > 0 -> "Imported ${plural(done, "profile")}; $failed couldn't be read"
-                        else -> "Imported ${plural(done, "profile")}"
+                        done == 0 -> tr(R.string.no_profiles_imported_the_files_aren_t_cube_looks)
+                        failed > 0 -> tr(R.string.msg_imported_some_unread, trn(R.plurals.n_profiles, done, done), "$failed")
+                        else -> tr(R.string.msg_imported_items, trn(R.plurals.n_profiles, done, done))
                     },
                 )
-            }.onFailure { say("Import failed: ${it.message}") }
+            }.onFailure { say(tr(R.string.msg_import_failed, it.message.orEmpty())) }
         }
     }
 
@@ -747,7 +758,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val dir = File(getApplication<Application>().cacheDir, "preset-import")
             val result = runCatching {
                 val files = withContext(Dispatchers.IO) { PhotoFiles.stage(getApplication(), uris, dir) }
-                if (files.isEmpty()) error("the selected files couldn't be read")
+                if (files.isEmpty()) error(tr(R.string.the_selected_files_couldn_t_be_read))
                 try {
                     JSONObject(e.command { execute("preset.import", JSONObject().put("paths", JSONArray(files.map { it.absolutePath })).toString()) })
                 } finally {
@@ -760,12 +771,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val failed = r.optJSONArray("failed")?.length() ?: 0
                 say(
                     when {
-                        done == 0 -> "No presets imported: the files aren't presets"
-                        failed > 0 -> "Imported ${plural(done, "preset")}; $failed couldn't be read"
-                        else -> "Imported ${plural(done, "preset")}"
+                        done == 0 -> tr(R.string.no_presets_imported_the_files_aren_t_presets)
+                        failed > 0 -> tr(R.string.msg_imported_some_unread, trn(R.plurals.n_presets, done, done), "$failed")
+                        else -> tr(R.string.msg_imported_items, trn(R.plurals.n_presets, done, done))
                     },
                 )
-            }.onFailure { say("Import failed: ${it.message}") }
+            }.onFailure { say(tr(R.string.msg_import_failed, it.message.orEmpty())) }
         }
     }
 
@@ -782,7 +793,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updatePreset(id: String) = presetCommand("preset.update", JSONObject().put("id", id), "Preset updated")
+    fun updatePreset(id: String) = presetCommand("preset.update", JSONObject().put("id", id), tr(R.string.preset_updated))
 
     fun renamePreset(id: String, name: String) {
         if (name.isNotBlank()) presetCommand("preset.rename", JSONObject().put("id", id).put("name", name.trim()))
@@ -792,9 +803,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (group.isNotBlank()) presetCommand("preset.move", JSONObject().put("id", id).put("group", group.trim()))
     }
 
-    fun deletePreset(id: String) = presetCommand("preset.delete", JSONObject().put("id", id), "Preset deleted")
-
-    private fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+    fun deletePreset(id: String) = presetCommand("preset.delete", JSONObject().put("id", id), tr(R.string.preset_deleted))
 
     /** A photo the camera app has just written to [file] (one of ours): moved into the library. */
     fun importShot(file: File) = importFiles { listOf(file) }
@@ -849,7 +858,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         importDevice(chosenDevicePhotos()) { e ->
             val made = runCatching { JSONObject(e.command { execute("album.create", JSONObject().put("name", name.trim()).toString()) }).optLong("id", -1L) }.getOrDefault(-1L)
             if (made < 0) {
-                say("The album couldn't be made")
+                say(tr(R.string.the_album_couldn_t_be_made))
                 null
             } else {
                 made.toULong()
@@ -897,7 +906,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 false -> staged.filter { it.second.name !in same }.map { it.second }
             }
             withContext(Dispatchers.IO) { (staged.map { it.second } - files.toSet()).forEach { it.delete() } }
-            if (staged.isEmpty()) say("Import failed: the selected files couldn't be read")
+            if (staged.isEmpty()) say(tr(R.string.import_failed_the_selected_files_couldn_t_be_rea))
             if (files.isEmpty()) return@launch
             importFiles(album(e), duplicates = take == true) { files }
         }
@@ -1026,7 +1035,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             importing = true
             val result = runCatching {
                 val files = withContext(Dispatchers.IO) { stage(e) }
-                if (files.isEmpty()) error("the selected files couldn't be read")
+                if (files.isEmpty()) error(tr(R.string.the_selected_files_couldn_t_be_read))
                 try {
                     e.command { `import`(files.map { it.absolutePath }, true, duplicates) }
                 } finally {
@@ -1050,7 +1059,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             result.onSuccess { r ->
                 val name = album?.let { id -> overview?.albums?.firstOrNull { it.id == id }?.name }
                 say(importSummary(r) + (name?.let { " into $it" } ?: ""))
-            }.onFailure { say("Import failed: ${it.message}") }
+            }.onFailure { say(tr(R.string.msg_import_failed, it.message.orEmpty())) }
         }
     }
 
@@ -1157,7 +1166,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             importing = true
             val result = runCatching {
                 val files = withContext(Dispatchers.IO) { PhotoFiles.stage(getApplication(), listOf(p.uri), e.stagingDir) }
-                if (files.isEmpty()) error("it couldn't be read")
+                if (files.isEmpty()) error(tr(R.string.it_couldn_t_be_read))
                 try {
                     e.command { `import`(files.map { it.absolutePath }, true, false) }
                 } finally {
@@ -1166,13 +1175,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             importing = false
             val report = result.getOrElse {
-                say("Can't open ${p.name}: ${it.message}")
+                say(tr(R.string.msg_cant_open, p.name, it.message.orEmpty()))
                 return@launch
             }
             val added = report.imported.firstOrNull()
             val id = added ?: report.existing.firstOrNull()
             if (id == null) {
-                say("Can't open ${p.name}: ${report.failed.firstOrNull() ?: "LightCraft can't read it"}")
+                say(tr(R.string.msg_cant_open, p.name, report.failed.firstOrNull() ?: tr(R.string.msg_lightcraft_cant_read)))
                 return@launch
             }
             refreshPhotos()
@@ -1314,7 +1323,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.onSuccess {
                 // made from the selection: done with it, as when adding to an album
                 if (ids.isNotEmpty()) endSelecting()
-                say("Album “${name.trim()}” created")
+                say(tr(R.string.msg_album_created, name.trim()))
             }.onFailure { say(it.message) }
             refreshPhotos()
         }
@@ -1349,7 +1358,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
                 .onSuccess { depth ->
                     if (view.albumId in gone) showView(LibraryView.ALL)
-                    sayUndoable("Deleted “${a.name}”", depth)
+                    sayUndoable(tr(R.string.msg_deleted_name, a.name), depth)
                 }
                 .onFailure { say(it.message) }
             refreshPhotos()
@@ -1436,7 +1445,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
                 .onSuccess {
                     ed.history = it
-                    say("Added to ${album.name}")
+                    say(tr(R.string.msg_added_to, album.name))
                 }
                 .onFailure { say(it.message) }
             refreshPhotos()
@@ -1464,7 +1473,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
                 .onSuccess {
                     ed.history = it
-                    say("Moved to ${album.name}")
+                    say(tr(R.string.msg_moved_to, album.name))
                 }
                 .onFailure { say(it.message) }
             refreshPhotos()
@@ -1497,7 +1506,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
                 .onSuccess {
                     ed.history = it
-                    say("Album cover set")
+                    say(tr(R.string.album_cover_set))
                 }
                 .onFailure { say(it.message) }
             refreshPhotos()
@@ -1538,7 +1547,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val album = addTarget ?: return
         val n = selected.size
         onSelected("album.addPhotos", JSONObject().put("id", album.id.toLong())) {
-            say(if (n == 1) "Added 1 photo to ${album.name}" else "Added $n photos to ${album.name}")
+            say(trn(R.plurals.added_photos_to, n, n, album.name))
             showView(LibraryView.album(album.id, album.name))
         }
     }
@@ -1564,7 +1573,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         parent?.let { params.put("parent", it.toLong()) }
         viewModelScope.launch {
             runCatching { e.command { execute("album.create", params.toString()) } }
-                .onSuccess { say(if (folder) "Folder “${name.trim()}” created" else "Album “${name.trim()}” created") }
+                .onSuccess { say(if (folder) tr(R.string.msg_folder_created, name.trim()) else tr(R.string.msg_album_created, name.trim())) }
                 .onFailure { say(it.message) }
             refreshPhotos()
         }
@@ -1645,7 +1654,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             sharingSelected = false
             result
                 .onSuccess { files -> PhotoFiles.shareMany(app, files.map { it.first }, files.map { it.second }.distinct().singleOrNull() ?: "image/*") }
-                .onFailure { say("Export failed: ${it.message}") }
+                .onFailure { say(tr(R.string.msg_export_failed, it.message.orEmpty())) }
         }
     }
 
@@ -1654,7 +1663,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val from = view.albumId ?: return addSelectedToAlbum(album)
         val n = selected.size
         onSelected("album.addPhotos", JSONObject().put("id", album.id.toLong()), done = false) {
-            onSelected("album.removePhotos", JSONObject().put("id", from.toLong())) { say(if (n == 1) "Moved 1 photo to ${album.name}" else "Moved $n photos to ${album.name}") }
+            onSelected("album.removePhotos", JSONObject().put("id", from.toLong())) { say(trn(R.plurals.moved_photos_to, n, n, album.name)) }
         }
     }
 
@@ -1667,7 +1676,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { e.command { execute("album.setCover", JSONObject().put("id", album.toLong()).put("photo", photo.toLong()).toString()) } }
                 .onSuccess {
                     endSelecting()
-                    say("Album cover set")
+                    say(tr(R.string.album_cover_set))
                 }
                 .onFailure { say(it.message) }
             refreshPhotos()
@@ -1693,7 +1702,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
                 .onSuccess {
                     endSelecting()
-                    say("Info updated")
+                    say(tr(R.string.info_updated))
                 }
                 .onFailure { say(it.message) }
             refreshPhotos()
@@ -1702,15 +1711,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun flagSelected(flag: String) = onSelected("photo.flag", JSONObject().put("flag", flag), done = false)
 
-    fun pasteToSelected() = onSelected("develop.paste") { say("Settings pasted") }
+    fun pasteToSelected() = onSelected("develop.paste") { say(tr(R.string.settings_pasted)) }
 
     fun addSelectedToAlbum(album: AlbumInfo) =
-        onSelected("album.addPhotos", JSONObject().put("id", album.id.toLong())) { say("Added to ${album.name}") }
+        onSelected("album.addPhotos", JSONObject().put("id", album.id.toLong())) { say(tr(R.string.msg_added_to, album.name)) }
 
     /** Move the selected photos to Recently Deleted (Undo brings them back). */
     fun deleteSelected() {
         val n = selected.size
-        onSelected("photo.delete") { depth -> sayUndoable(if (n == 1) "Removed 1 photo" else "Removed $n photos", depth) }
+        onSelected("photo.delete") { depth -> sayUndoable(trn(R.plurals.removed_photos, n, n), depth) }
     }
 
     /** An album of your own is on show (not a smart one, whose photos follow its rules): Delete asks there. */
@@ -1720,10 +1729,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun removeSelectedFromAlbum() {
         val album = view.albumId ?: return
         val name = view.name
-        onSelected("album.removePhotos", JSONObject().put("id", album.toLong())) { depth -> sayUndoable("Removed from $name", depth) }
+        onSelected("album.removePhotos", JSONObject().put("id", album.toLong())) { depth -> sayUndoable(tr(R.string.msg_removed_from, name), depth) }
     }
 
-    fun restoreSelected() = onSelected("photo.restore") { say("Restored") }
+    fun restoreSelected() = onSelected("photo.restore") { say(tr(R.string.restored)) }
 
     /** Deleted's Restore All. */
     fun restoreAll() {
@@ -1758,7 +1767,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { e.command { deletePermanently(ids) } }
                 .onSuccess {
                     endSelecting()
-                    say("Deleted permanently")
+                    say(tr(R.string.deleted_permanently))
                 }
                 .onFailure { say(it.message) }
             refreshPhotos()
@@ -1767,9 +1776,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun importSummary(r: ImportReport): String = buildString {
         val n = r.imported.size
-        append(if (n == 1) "Imported 1 photo" else "Imported $n photos")
-        if (r.duplicates > 0u) append(", ${r.duplicates} already in the library")
-        if (r.failed.isNotEmpty()) append(". Couldn't import ${r.failed.joinToString("; ")}")
+        append(trn(R.plurals.imported_photos, n, n))
+        if (r.duplicates > 0u) append(tr(R.string.msg_already_in_library, "${r.duplicates}"))
+        if (r.failed.isNotEmpty()) append(tr(R.string.msg_couldnt_import, r.failed.joinToString("; ")))
     }
 
     /** Whether the engine may render on the GPU (null while it loads). */
@@ -1792,31 +1801,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             deviceFree = stat?.availableBytes ?: 0L,
             libraryBytes = library?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L,
             photos = photos.size,
-            libraryPath = library?.absolutePath ?: "The demo library (in memory)",
+            libraryPath = library?.absolutePath ?: tr(R.string.the_demo_library_in_memory),
         )
     }
 
     /** Engine version, GPU, memory and licences, for About. */
     suspend fun about(): String {
-        val e = engine ?: return loadError ?: "The engine is still loading."
+        val e = engine ?: return loadError ?: tr(R.string.the_engine_is_still_loading)
         val gpu = runCatching { JSONObject(e.command { execute("app.gpu", "") }) }.getOrNull()
         val memory = runCatching { JSONObject(e.command { execute("library.memory", "") }) }.getOrNull()
         return buildString {
-            appendLine("LightCraft ${engineVersion()}, the pure-Rust engine of the desktop app, running on this phone.")
+            appendLine(tr(R.string.about_engine, engineVersion()))
             appendLine()
             if (gpu != null) {
                 val adapter = gpu.optString("adapter").takeIf { it.isNotBlank() && it != "null" }
                 val reason = gpu.optString("reason").takeIf { it.isNotBlank() && it != "null" }
-                appendLine(if (gpu.optBoolean("available")) "GPU rendering: ${adapter ?: "on"}" else "GPU rendering: off (${reason ?: "no GPU"})")
+                appendLine(if (gpu.optBoolean("available")) tr(R.string.about_gpu_on, adapter ?: tr(R.string.about_gpu_on_short)) else tr(R.string.about_gpu_off, reason ?: tr(R.string.about_no_gpu)))
             }
             memory?.let {
                 val used = it.optLong("engineBytes", it.optLong("engine_bytes"))
-                appendLine("Memory: ${used shr 20} MB cached of a ${it.optLong("budget") shr 20} MB budget")
+                appendLine(tr(R.string.about_memory, "${used shr 20}", "${it.optLong("budget") shr 20}"))
             }
-            appendLine("${photos.size} photos in the library")
-            e.problem?.let { appendLine("Library problem: $it") }
+            appendLine(trn(R.plurals.photos_in_library, photos.size, photos.size))
+            e.problem?.let { appendLine(tr(R.string.about_library_problem, it)) }
             appendLine()
-            append("Inter font: SIL Open Font License 1.1. UniFFI: MPL-2.0. JNA: Apache-2.0.")
+            append(tr(R.string.inter_font_sil_open_font_license_1_1_uniffi_mpl))
         }.trim()
     }
 
@@ -1859,7 +1868,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
                 .onSuccess { ed.update(it) }
-                .onFailure { say("Can't open ${p.fileName}: ${it.message}") }
+                .onFailure { say(tr(R.string.msg_cant_open, p.fileName, it.message.orEmpty())) }
             requestView()
         }
     }
@@ -2056,7 +2065,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     .onFailure {
                         takePendingCrop(ed, req.seq)
-                        if (!req.draft) say("Can't show ${ed.info.fileName}: ${it.message}")
+                        if (!req.draft) say(tr(R.string.msg_cant_show, ed.info.fileName, it.message.orEmpty()))
                     }
                 ed.rendering = false
             }
@@ -2909,9 +2918,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun runAction(a: QuickAction) {
         val ed = editor ?: return
         when (a) {
-            QuickAction.AUTO -> edit(after = { say("Auto settings applied") }) { it.execute("develop.auto", "{}") }
+            QuickAction.AUTO -> edit(after = { say(tr(R.string.auto_settings_applied)) }) { it.execute("develop.auto", "{}") }
             // Upright's automatic correction, cropped to leave no blank corners: one step
-            QuickAction.FIX_ANGLE -> edit(after = { say("Angle fixed") }) { s ->
+            QuickAction.FIX_ANGLE -> edit(after = { say(tr(R.string.angle_fixed)) }) { s ->
                 s.beginAdjustment("Fix Angle")
                 try {
                     s.execute("geometry.upright", JSONObject().put("mode", "auto").toString())
@@ -3154,7 +3163,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         ed.pickingWb = false
         ed.targeting = null
         when (section) {
-            EditSection.AUTO -> edit(after = { say("Auto settings applied") }) { it.execute("develop.auto", "{}") }
+            EditSection.AUTO -> edit(after = { say(tr(R.string.auto_settings_applied)) }) { it.execute("develop.auto", "{}") }
             EditSection.PROFILES -> {
                 ed.profileFrom = ed.state?.profile ?: "lc.color"
                 ed.section = section
@@ -3210,7 +3219,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         copyGroups = groups
         edit(render = false, after = {
             hasCopiedSettings = true
-            say("Settings copied")
+            say(tr(R.string.settings_copied))
         }) { it.execute("develop.copy", JSONObject().put("groups", JSONArray(groups.toList())).toString()) }
     }
 
@@ -3236,7 +3245,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             after?.invoke()
         }) { it.execute(command, params.toString()) }
 
-    fun createVersion(name: String) = versionCommand("version.create", JSONObject().put("name", name.trim().ifEmpty { "Version" })) { say("Version created") }
+    fun createVersion(name: String) = versionCommand("version.create", JSONObject().put("name", name.trim().ifEmpty { tr(R.string.version) })) { say(tr(R.string.version_created)) }
 
     /** The edited photo's settings become version [index]'s (one undo step). */
     fun restoreVersion(index: Int) = versionCommand("version.restore", JSONObject().put("index", index), render = true)
@@ -3246,7 +3255,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         versionCommand("version.rename", JSONObject().put("index", index).put("name", name.trim()))
     }
 
-    fun updateVersion(index: Int) = versionCommand("version.update", JSONObject().put("index", index)) { say("Version updated") }
+    fun updateVersion(index: Int) = versionCommand("version.update", JSONObject().put("index", index)) { say(tr(R.string.version_updated)) }
 
     fun deleteVersion(index: Int) = versionCommand("version.delete", JSONObject().put("index", index))
 
@@ -3323,7 +3332,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (name.isBlank()) return
         edit(render = false, after = {
             viewModelScope.launch { runCatching { e.command { presets() } }.onSuccess { presets = it } }
-            say("Preset “${name.trim()}” created")
+            say(tr(R.string.msg_preset_created, name.trim()))
         }) { it.execute("preset.create", JSONObject().put("name", name.trim()).put("group", group).put("groups", JSONArray(groups.toList())).toString()) }
     }
 
@@ -3525,7 +3534,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ed = editor ?: return
         ed.lastPreset = preset
         ed.presetAmount = 100f
-        edit(after = { say("Preset: ${preset.name}") }) { it.applyPreset(preset.id, 100.0) }
+        edit(after = { say(tr(R.string.msg_preset_applied, engineText(preset.name))) }) { it.applyPreset(preset.id, 100.0) }
     }
 
     /** The last applied preset at [amount] percent: taken back and applied again, as the desktop does. */
@@ -3580,7 +3589,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             refreshPhotos()
             result
                 .onSuccess { depth ->
-                    sayUndoable("Removed ${ed.info.fileName}", depth)
+                    sayUndoable(tr(R.string.msg_removed_file, ed.info.fileName), depth)
                 }
                 .onFailure { say(it.message) }
         }
@@ -3616,12 +3625,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (share) {
                         PhotoFiles.share(getApplication(), uri, file.mimeType)
                     } else {
-                        say("Saved ${file.fileName} (${file.width}×${file.height}) to Pictures/LightCraft", "Share") {
+                        say(tr(R.string.msg_saved_export, file.fileName, "${file.width}", "${file.height}"), tr(R.string.share)) {
                             PhotoFiles.share(getApplication(), uri, file.mimeType)
                         }
                     }
                 }
-                .onFailure { say("Export failed: ${it.message}") }
+                .onFailure { say(tr(R.string.msg_export_failed, it.message.orEmpty())) }
         }
     }
 

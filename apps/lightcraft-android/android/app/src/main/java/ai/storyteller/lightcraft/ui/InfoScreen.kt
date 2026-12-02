@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.PhotoFlag
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -142,8 +143,8 @@ fun InfoPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
     LcOverlay(onDismiss, Alignment.TopCenter) {
         Column(Modifier.fillMaxSize().background(Lc.canvas).windowInsetsPadding(WindowInsets.systemBars)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(MdIcon.ArrowBack, "Back", size = 48.dp, tint = Lc.barIcon, onClick = onDismiss)
-                Text("Info and rating", color = Lc.barIcon, fontFamily = Inter, fontSize = 17.sp, modifier = Modifier.padding(start = 8.dp))
+                BarButton(MdIcon.ArrowBack, tr(R.string.back), size = 48.dp, tint = Lc.barIcon, onClick = onDismiss)
+                Text(tr(R.string.info_and_rating), color = Lc.barIcon, fontFamily = Inter, fontSize = 17.sp, modifier = Modifier.padding(start = 8.dp))
             }
             // speed review, as the reference's: sideways for the next or previous photo; up or down on
             // the left half for a star more or less, on the right half to flag it (up toward pick, down
@@ -177,8 +178,8 @@ fun InfoPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
                                     val stars = (ed.info.rating.toInt() + if (up) 1 else -1).coerceIn(0, 5)
                                     vm.setRating(stars)
                                     hint = when (stars) {
-                                        0 -> "No stars"
-                                        1 -> "1 star"
+                                        0 -> tr(R.string.no_stars)
+                                        1 -> tr(R.string.s_1_star)
                                         else -> "$stars stars"
                                     }
                                 } else {
@@ -187,15 +188,15 @@ fun InfoPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
                                     val flag = order[(at + if (up) 1 else -1).coerceIn(0, 2)]
                                     vm.setFlag(flag)
                                     hint = when (flag) {
-                                        PhotoFlag.PICK -> "Pick"
-                                        PhotoFlag.REJECT -> "Reject"
-                                        PhotoFlag.UNFLAGGED -> "Unflagged"
+                                        PhotoFlag.PICK -> tr(R.string.pick)
+                                        PhotoFlag.REJECT -> tr(R.string.reject)
+                                        PhotoFlag.UNFLAGGED -> tr(R.string.unflagged)
                                     }
                                 }
                             }
                         }
                     }
-                }.semantics { contentDescription = "${ed.info.fileName}: swipe sideways for the next photo, up or down on the left to rate, on the right to flag" },
+                }.semantics { contentDescription = tr(R.string.cd_photo_gestures, ed.info.fileName) },
                 contentAlignment = Alignment.Center,
             ) {
                 ed.image?.let { Image(it, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
@@ -215,7 +216,7 @@ fun InfoPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
                     Box(Modifier.size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF5C5C5C)))
                 }
                 RatingRow(vm, ed)
-                Tabs(listOf("info" to "INFO", "metadata" to "METADATA"), tab, textSize = 14f) { tab = it }
+                Tabs(listOf("info" to tr(R.string.info), "metadata" to tr(R.string.metadata)), tab, textSize = 14f) { tab = it }
                 val meta = vm.photoMeta
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
                     if (tab == "info") InfoTab(ed, meta) else if (meta != null) MetadataTab(vm, meta)
@@ -235,17 +236,17 @@ private fun RatingRow(vm: AppViewModel, ed: EditorState) {
             Box(Modifier.size(38.dp).clickable(role = Role.Button) { vm.setRating(if (rating == stars) 0 else stars) }, contentAlignment = Alignment.Center) {
                 LcIcon(
                     if (stars <= rating) LcIcon.StarFilled else LcIcon.Star,
-                    if (stars == 1) "1 star" else "$stars stars",
+                    trn(R.plurals.n_stars, stars, stars),
                     tint = if (stars <= rating) Lc.star else infoTextSoft,
                     size = 22.dp,
                 )
             }
         }
         Spacer(Modifier.weight(1f))
-        FlagButton(flag == PhotoFlag.REJECT, LcIcon.FlagRejectSolid, LcIcon.FlagReject, "Reject") {
+        FlagButton(flag == PhotoFlag.REJECT, LcIcon.FlagRejectSolid, LcIcon.FlagReject, tr(R.string.reject)) {
             vm.setFlag(if (flag == PhotoFlag.REJECT) PhotoFlag.UNFLAGGED else PhotoFlag.REJECT)
         }
-        FlagButton(flag == PhotoFlag.PICK, LcIcon.FlagPickSolid, LcIcon.FlagPick, "Pick", Modifier.padding(end = 3.dp)) {
+        FlagButton(flag == PhotoFlag.PICK, LcIcon.FlagPickSolid, LcIcon.FlagPick, tr(R.string.pick), Modifier.padding(end = 3.dp)) {
             vm.setFlag(if (flag == PhotoFlag.PICK) PhotoFlag.UNFLAGGED else PhotoFlag.PICK)
         }
     }
@@ -320,8 +321,8 @@ private fun InfoTab(ed: EditorState, meta: PhotoMeta?) {
             }
         }
         val exposure = listOfNotNull(
-            meta?.shutter?.ifBlank { null }?.let { "Shutter" to shutterText(it) },
-            meta?.aperture?.let { "Aperture" to String.format(Locale.US, "f/%s", trimNumber(it)) },
+            meta?.shutter?.ifBlank { null }?.let { tr(R.string.shutter) to shutterText(it) },
+            meta?.aperture?.let { tr(R.string.aperture) to String.format(Locale.US, "f/%s", trimNumber(it)) },
             meta?.iso?.let { "ISO" to "$it" },
         )
         if (exposure.isNotEmpty()) {
@@ -346,10 +347,10 @@ private fun trimNumber(v: Double): String = String.format(Locale.US, "%.1f", v).
 @Composable
 private fun MetadataTab(vm: AppViewModel, meta: PhotoMeta) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp)) {
-        MetaField("Title", meta.title) { vm.setPhotoMeta("title", it) }
-        MetaField("Caption", meta.caption, note = "Will be exported as alt-text") { vm.setPhotoMeta("caption", it) }
-        MetaField("Copyright", meta.copyright) { vm.setPhotoMeta("copyright", it) }
-        MetaField("Keywords (comma separated)", "", keepsText = false) { typed ->
+        MetaField(tr(R.string.title), meta.title) { vm.setPhotoMeta("title", it) }
+        MetaField(tr(R.string.caption), meta.caption, note = tr(R.string.will_be_exported_as_alt_text)) { vm.setPhotoMeta("caption", it) }
+        MetaField(tr(R.string.copyright), meta.copyright) { vm.setPhotoMeta("copyright", it) }
+        MetaField(tr(R.string.keywords_comma_separated), "", keepsText = false) { typed ->
             val next = withKeywords(meta.keywords, typed)
             if (next != meta.keywords) vm.setPhotoKeywords(next)
         }
@@ -369,7 +370,7 @@ private fun MetadataTab(vm: AppViewModel, meta: PhotoMeta) {
                         Box(
                             Modifier.padding(start = 5.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).clickable(role = Role.Button) {
                                 vm.setPhotoKeywords(meta.keywords - k)
-                            }.semantics { contentDescription = "Remove $k" },
+                            }.semantics { contentDescription = tr(R.string.cd_remove_item, k) },
                             contentAlignment = Alignment.Center,
                         ) {
                             MdIcon(MdIcon.Close, null, tint = infoTextSoft, size = 14.dp)
@@ -435,26 +436,26 @@ fun OrganizeSheet(vm: AppViewModel, onDismiss: () -> Unit) {
     LcSheet(onDismiss) {
         when (page) {
             null -> {
-                SheetHeading("Organize")
+                SheetHeading(tr(R.string.organize))
                 SheetDivider()
-                SheetRow(LcIcon.Photos, "Add to album", chevron = true) { page = "add" }
+                SheetRow(LcIcon.Photos, tr(R.string.add_to_album), chevron = true) { page = "add" }
                 if (inAlbum) {
-                    SheetRow(LcIcon.PhotoStack, "Move to album", chevron = true) { page = "move" }
+                    SheetRow(LcIcon.PhotoStack, tr(R.string.move_to_album), chevron = true) { page = "move" }
                     SheetDivider()
-                    SheetRow(LcIcon.PhotoStack, "Set album cover") {
+                    SheetRow(LcIcon.PhotoStack, tr(R.string.set_album_cover)) {
                         onDismiss()
                         vm.useAsAlbumCover()
                     }
                 }
             }
             else -> {
-                SheetHeading(if (page == "move") "Move to" else "Add to")
+                SheetHeading(if (page == "move") tr(R.string.move_to) else tr(R.string.add_to))
                 SheetDivider()
-                Text("Your albums", color = Lc.textDim, fontFamily = Inter, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
+                Text(tr(R.string.your_albums), color = Lc.textDim, fontFamily = Inter, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp))
                 val here = vm.view.albumId.takeIf { vm.view.kind == "album" }
                 val albums = vm.overview?.albums.orEmpty().filter { !it.smart && !it.folder && (page != "move" || it.id != here) }
                 if (albums.isEmpty()) {
-                    Text("No albums yet", color = Lc.textDim, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(16.dp))
+                    Text(tr(R.string.no_albums_yet), color = Lc.textDim, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(16.dp))
                 }
                 albums.forEach { a ->
                     SheetRow(LcIcon.Photos, a.name, detail = "${a.count}") {
@@ -484,9 +485,9 @@ fun BatchInfoPage(vm: AppViewModel, onDismiss: () -> Unit) {
     LcOverlay(onDismiss, Alignment.TopCenter) {
         Column(Modifier.fillMaxSize().background(Lc.canvas).windowInsetsPadding(WindowInsets.systemBars)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(MdIcon.Close, "Cancel", size = 56.dp, tint = Color.White, onClick = onDismiss)
-                Text("Edit Info", color = Color.White, fontFamily = Inter, fontSize = 17.sp, modifier = Modifier.padding(start = 3.dp).weight(1f))
-                BarButton(MdIcon.Check, "Apply", size = 56.dp, tint = Color.White) {
+                BarButton(MdIcon.Close, tr(R.string.cancel), size = 56.dp, tint = Color.White, onClick = onDismiss)
+                Text(tr(R.string.edit_info), color = Color.White, fontFamily = Inter, fontSize = 17.sp, modifier = Modifier.padding(start = 3.dp).weight(1f))
+                BarButton(MdIcon.Check, tr(R.string.apply), size = 56.dp, tint = Color.White) {
                     onDismiss()
                     vm.editSelectedInfo(
                         listOfNotNull(title?.let { "title" to it }, caption?.let { "caption" to it }, copyright?.let { "copyright" to it }).toMap(),
@@ -497,24 +498,24 @@ fun BatchInfoPage(vm: AppViewModel, onDismiss: () -> Unit) {
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black))
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp)) {
-                BatchField("Title", "No Title", title) { title = it }
-                BatchField("Caption", "No Caption", caption) { caption = it }
-                BatchField("Copyright", "No Copyright", copyright) { copyright = it }
+                BatchField(tr(R.string.title), tr(R.string.no_title), title) { title = it }
+                BatchField(tr(R.string.caption), tr(R.string.no_caption), caption) { caption = it }
+                BatchField(tr(R.string.copyright), tr(R.string.no_copyright), copyright) { copyright = it }
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     for (stars in 1..5) {
                         val on = (rating ?: 0) >= stars
                         Box(Modifier.size(38.dp).clickable(role = Role.Button) { rating = stars }, contentAlignment = Alignment.Center) {
-                            LcIcon(if (on) LcIcon.StarFilled else LcIcon.Star, if (stars == 1) "1 star" else "$stars stars", tint = if (on) Lc.star else infoTextSoft, size = 22.dp)
+                            LcIcon(if (on) LcIcon.StarFilled else LcIcon.Star, trn(R.plurals.n_stars, stars, stars), tint = if (on) Lc.star else infoTextSoft, size = 22.dp)
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    BarButton(MdIcon.Close, "Clear the rating", size = 38.dp, iconSize = 18.dp, tint = infoTextSoft) { rating = 0 }
+                    BarButton(MdIcon.Close, tr(R.string.clear_the_rating), size = 38.dp, iconSize = 18.dp, tint = infoTextSoft) { rating = 0 }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FlagButton(flag == "pick", LcIcon.FlagPickSolid, LcIcon.FlagPick, "Pick") { flag = "pick" }
-                    FlagButton(flag == "reject", LcIcon.FlagRejectSolid, LcIcon.FlagReject, "Reject") { flag = "reject" }
+                    FlagButton(flag == "pick", LcIcon.FlagPickSolid, LcIcon.FlagPick, tr(R.string.pick)) { flag = "pick" }
+                    FlagButton(flag == "reject", LcIcon.FlagRejectSolid, LcIcon.FlagReject, tr(R.string.reject)) { flag = "reject" }
                     Spacer(Modifier.weight(1f))
-                    BarButton(MdIcon.Close, "Clear the flag", size = 38.dp, iconSize = 18.dp, tint = infoTextSoft) { flag = "none" }
+                    BarButton(MdIcon.Close, tr(R.string.clear_the_flag), size = 38.dp, iconSize = 18.dp, tint = infoTextSoft) { flag = "none" }
                 }
             }
         }
@@ -543,6 +544,6 @@ private fun BatchField(label: String, hint: String, value: String?, onChange: (S
                 }
             },
         )
-        BarButton(MdIcon.Close, "Clear $label", size = 36.dp, iconSize = 16.dp, tint = infoTextSoft) { onChange("") }
+        BarButton(MdIcon.Close, tr(R.string.cd_clear_item, label), size = 36.dp, iconSize = 16.dp, tint = infoTextSoft) { onChange("") }
     }
 }

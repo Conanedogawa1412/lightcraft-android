@@ -1,8 +1,11 @@
 package ai.storyteller.lightcraft
 
+import ai.storyteller.lightcraft.R
+import ai.storyteller.lightcraft.ui.tr
 import ai.storyteller.lightcraft.ui.AppViewModel
 import ai.storyteller.lightcraft.ui.LightcraftRoot
 import ai.storyteller.lightcraft.ui.LightcraftTheme
+import ai.storyteller.lightcraft.ui.Strings
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Color
@@ -42,6 +45,8 @@ class MainActivity : ComponentActivity() {
         // always dark, whatever the system theme: light status icons on the dark bars
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // the app's words in this activity's language (the phone's, or the app's own from Android 13)
+        Strings.init(applicationContext.createConfigurationContext(resources.configuration))
         // back from the camera app after the system closed LightCraft meanwhile
         shot = savedInstanceState?.getString(SHOT)?.let(::File)
         if (savedInstanceState == null) importShared(intent)
@@ -71,7 +76,7 @@ class MainActivity : ComponentActivity() {
             takePhoto.launch(FileProvider.getUriForFile(this, "$packageName.files", file))
         } catch (e: ActivityNotFoundException) {
             shot = null
-            vm.tell("There's no camera app to take a photo with.")
+            vm.tell(tr(R.string.there_s_no_camera_app_to_take_a_photo_with))
         }
     }
 

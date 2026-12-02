@@ -1,5 +1,7 @@
 package ai.storyteller.lightcraft.ui
 
+import androidx.annotation.StringRes
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.DevelopControl
 import ai.storyteller.lightcraft.core.MaskInfo
 import ai.storyteller.lightcraft.core.MaskPart
@@ -116,43 +118,46 @@ import org.json.JSONObject
 /** A local adjustment slider (the desktop's `masking.rs` → `LOCAL`), keyed by its `mask.adjust` name. */
 class LocalSpec(val key: String, val label: String, val min: Double, val max: Double, val step: Double, val decimals: Int, val track: SliderTrack)
 
-private val localSpecs = listOf(
-    LocalSpec("temp", "Temp", -100.0, 100.0, 1.0, 0, SliderTrack.Temp),
-    LocalSpec("tint", "Tint", -100.0, 100.0, 1.0, 0, SliderTrack.Tint),
-    LocalSpec("exposure", "Exposure", -4.0, 4.0, 0.01, 2, SliderTrack.Centered),
-    LocalSpec("contrast", "Contrast", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("highlights", "Highlights", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("shadows", "Shadows", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("whites", "Whites", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("blacks", "Blacks", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("texture", "Texture", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("clarity", "Clarity", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("dehaze", "Dehaze", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("hue", "Hue", -100.0, 100.0, 1.0, 0, SliderTrack.Rainbow),
-    LocalSpec("saturation", "Saturation", -100.0, 100.0, 1.0, 0, SliderTrack.Gradient("#7a7a7a", "#e04a3a")),
-    LocalSpec("sharpness", "Sharpness", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("noise", "Noise", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("moire", "Moiré", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
-    LocalSpec("defringe", "Defringe", -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+private val localSpecs get() = listOf(
+    LocalSpec("temp", tr(R.string.temp), -100.0, 100.0, 1.0, 0, SliderTrack.Temp),
+    LocalSpec("tint", tr(R.string.tint), -100.0, 100.0, 1.0, 0, SliderTrack.Tint),
+    LocalSpec("exposure", tr(R.string.exposure), -4.0, 4.0, 0.01, 2, SliderTrack.Centered),
+    LocalSpec("contrast", tr(R.string.contrast), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("highlights", tr(R.string.highlights), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("shadows", tr(R.string.shadows), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("whites", tr(R.string.whites), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("blacks", tr(R.string.blacks), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("texture", tr(R.string.texture), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("clarity", tr(R.string.clarity), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("dehaze", tr(R.string.dehaze), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("hue", tr(R.string.hue), -100.0, 100.0, 1.0, 0, SliderTrack.Rainbow),
+    LocalSpec("saturation", tr(R.string.saturation), -100.0, 100.0, 1.0, 0, SliderTrack.Gradient("#7a7a7a", "#e04a3a")),
+    LocalSpec("sharpness", tr(R.string.sharpness), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("noise", tr(R.string.noise), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("moire", tr(R.string.moir), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
+    LocalSpec("defringe", tr(R.string.defringe), -100.0, 100.0, 1.0, 0, SliderTrack.Centered),
 ).associateBy { it.key }
 
 /** The reference app's sections in Masking (its local adjustments), with their sliders. */
-enum class MaskSection(val label: String, val icon: Glyph, val keys: List<String>) {
-    LIGHT("Light", MdIcon.LightMode, listOf("exposure", "contrast", "highlights", "shadows", "whites", "blacks")),
-    COLOR("Color", MdIcon.Thermostat, listOf("temp", "tint", "saturation", "hue")),
-    EFFECTS("Effects", MdIcon.Vignette, listOf("texture", "clarity", "dehaze")),
+enum class MaskSection(@StringRes private val labelRes: Int, val icon: Glyph, val keys: List<String>) {
+    LIGHT(R.string.light, MdIcon.LightMode, listOf("exposure", "contrast", "highlights", "shadows", "whites", "blacks")),
+    COLOR(R.string.color, MdIcon.Thermostat, listOf("temp", "tint", "saturation", "hue")),
+    EFFECTS(R.string.effects, MdIcon.Vignette, listOf("texture", "clarity", "dehaze")),
     // as the reference's: Detail is noise and sharpness, Optics moiré and defringe
-    DETAIL("Detail", LcIcon.SectionDetail, listOf("noise", "sharpness")),
-    OPTICS("Optics", LcIcon.SectionOptics, listOf("moire", "defringe")),
+    DETAIL(R.string.detail, LcIcon.SectionDetail, listOf("noise", "sharpness")),
+    OPTICS(R.string.optics, LcIcon.SectionOptics, listOf("moire", "defringe"));
+
+    /** Its name in the app's language, read when shown. */
+    val label: String get() = tr(labelRes)
 }
 
 /** The kinds of mask the phone makes (the AI ones need a model the phone doesn't have). */
-val maskKinds = listOf(
-    Triple("brush", "Brush", LcIcon.Pencil),
-    Triple("linear", "Linear Gradient", LcIcon.Segments),
-    Triple("radial", "Radial Gradient", LcIcon.Radial),
-    Triple("colorRange", "Color Range", LcIcon.Picker),
-    Triple("luminanceRange", "Luminance Range", LcIcon.Sliders),
+val maskKinds get() = listOf(
+    Triple("brush", tr(R.string.brush), LcIcon.Pencil),
+    Triple("linear", tr(R.string.linear_gradient), LcIcon.Segments),
+    Triple("radial", tr(R.string.radial_gradient), LcIcon.Radial),
+    Triple("colorRange", tr(R.string.color_range), LcIcon.Picker),
+    Triple("luminanceRange", tr(R.string.luminance_range), LcIcon.Sliders),
 )
 
 fun maskIcon(kind: String): LcIcon = maskKinds.firstOrNull { it.first == kind }?.third ?: LcIcon.Effects
@@ -282,7 +287,7 @@ fun MaskColumn(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                         }
                     }
                     .clickable(role = Role.Button) { open = !open }
-                    .semantics { contentDescription = if (open) "Collapse the masks" else "Expand the masks" },
+                    .semantics { contentDescription = if (open) tr(R.string.collapse_the_masks) else tr(R.string.expand_the_masks) },
                 contentAlignment = Alignment.CenterEnd,
             ) {
                 Box(Modifier.padding(end = 6.8.dp).size(2.dp, 42.dp).background(Lc.panelText))
@@ -306,12 +311,12 @@ fun MaskColumn(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                         .clip(CircleShape)
                         .background(Lc.primary)
                         .clickable(role = Role.Button) { ed.maskPicker = "new" }
-                        .semantics { contentDescription = "Create new Mask" },
+                        .semantics { contentDescription = tr(R.string.create_new_mask) },
                     contentAlignment = Alignment.Center,
                 ) {
                     MdIcon(MdIcon.Add, null, tint = Color.White, size = 30.dp)
                 }
-                if (open) Text("Create new Mask", color = Lc.panelText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(start = 16.dp))
+                if (open) Text(tr(R.string.create_new_mask), color = Lc.panelText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, modifier = Modifier.padding(start = 16.dp))
             }
             // the newest mask first, as the reference's
             ed.masks.asReversed().forEach { m ->
@@ -365,43 +370,43 @@ private fun MaskRow(vm: AppViewModel, ed: EditorState, m: MaskInfo, open: Boolea
                 modifier = Modifier.weight(1f).padding(start = 17.dp).alpha(shown),
             )
             Box(if (selected) Modifier.offset(x = 5.9.dp) else Modifier) {
-                BarButton(MdIcon.MoreVert, "${m.name} more menu", size = 40.dp, tint = Lc.panelText) {
+                BarButton(MdIcon.MoreVert, tr(R.string.cd_more_menu, m.name), size = 40.dp, tint = Lc.panelText) {
                     vm.selectMask(m.id)
                     menu = true
                 }
                 CalloutMenu(expanded = menu, onDismiss = { menu = false }) {
-                    CalloutMenuItem("Add to \"${m.name}\"", onClick = {
+                    CalloutMenuItem(tr(R.string.mask_add_to, m.name), onClick = {
                         menu = false
                         ed.maskPicker = "add"
                     }) { drawMaskOpIcon(false, it) }
-                    CalloutMenuItem("Subtract from \"${m.name}\"", onClick = {
+                    CalloutMenuItem(tr(R.string.mask_subtract_from, m.name), onClick = {
                         menu = false
                         ed.maskPicker = "subtract"
                     }) { drawMaskOpIcon(true, it) }
                     CalloutDivider()
-                    CalloutMenuItem(if (m.visible) "Hide" else "Show", onClick = {
+                    CalloutMenuItem(if (m.visible) tr(R.string.hide) else tr(R.string.show), onClick = {
                         menu = false
                         vm.toggleMaskVisible()
                     }) { drawEye(it, struck = m.visible) }
-                    CalloutMenuItem("Rename", onClick = {
+                    CalloutMenuItem(tr(R.string.rename), onClick = {
                         menu = false
                         renaming = true
                     }) { drawRenameIcon(it) }
-                    CalloutMenuItem("Duplicate", onClick = {
+                    CalloutMenuItem(tr(R.string.duplicate), onClick = {
                         menu = false
                         vm.maskCommand("mask.duplicate")
                     }) { drawDuplicateIcon(it) }
                     CalloutDivider()
-                    CalloutMenuItem("Invert Mask", onClick = {
+                    CalloutMenuItem(tr(R.string.invert_mask), onClick = {
                         menu = false
                         vm.maskCommand("mask.invert")
                     }) { drawInvertIcon(it) }
-                    CalloutMenuItem("Duplicate & Invert Mask", onClick = {
+                    CalloutMenuItem(tr(R.string.duplicate_and_invert_mask), onClick = {
                         menu = false
                         vm.duplicateInvertedMask()
                     }) { drawDuplicateInvertIcon(it) }
                     CalloutDivider()
-                    CalloutMenuItem("Delete", onClick = {
+                    CalloutMenuItem(tr(R.string.delete_2), onClick = {
                         menu = false
                         vm.maskCommand("mask.delete")
                     }) { drawTrashIcon(it) }
@@ -455,30 +460,30 @@ private fun MaskPartRows(vm: AppViewModel, ed: EditorState, m: MaskInfo, open: B
                 )
                 // past the card's edge to the screen's, as the reference's
                 Box(Modifier.offset(x = 5.9.dp)) {
-                    BarButton(MdIcon.MoreVert, "$name more menu", size = 32.dp, iconSize = 22.dp, tint = Lc.panelText) {
+                    BarButton(MdIcon.MoreVert, tr(R.string.cd_more_menu, name), size = 32.dp, iconSize = 22.dp, tint = Lc.panelText) {
                         vm.selectMaskPart(i)
                         menu = true
                     }
                     CalloutMenu(expanded = menu, onDismiss = { menu = false }) {
-                        CalloutMenuItem(if (part.hidden) "Show" else "Hide", onClick = {
+                        CalloutMenuItem(if (part.hidden) tr(R.string.show) else tr(R.string.hide), onClick = {
                             menu = false
                             vm.partCommand(i, "hide")
                         }) { drawEye(it, struck = !part.hidden) }
-                        CalloutMenuItem("Rename", onClick = {
+                        CalloutMenuItem(tr(R.string.rename), onClick = {
                             menu = false
                             renaming = true
                         }) { drawRenameIcon(it) }
-                        CalloutMenuItem("Duplicate", onClick = {
+                        CalloutMenuItem(tr(R.string.duplicate), onClick = {
                             menu = false
                             vm.duplicatePart(i, "$name Copy")
                         }) { drawDuplicateIcon(it) }
                         // the first part can't subtract (there'd be nothing to take from)
                         val subtracting = part.op == "subtract"
-                        CalloutMenuItem(if (subtracting) "Convert to Add" else "Convert to Subtract", enabled = i > 0, onClick = {
+                        CalloutMenuItem(if (subtracting) tr(R.string.convert_to_add) else tr(R.string.convert_to_subtract), enabled = i > 0, onClick = {
                             menu = false
                             vm.partOp(i, if (subtracting) "add" else "subtract")
                         }) { drawMaskOpIcon(!subtracting, it) }
-                        CalloutMenuItem("Delete", onClick = {
+                        CalloutMenuItem(tr(R.string.delete_2), onClick = {
                             menu = false
                             vm.partCommand(i, "delete")
                         }) { drawTrashIcon(it) }
@@ -505,7 +510,7 @@ private fun MaskPartRows(vm: AppViewModel, ed: EditorState, m: MaskInfo, open: B
                     .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button) { choose = true }
-                    .semantics { contentDescription = "Add to or subtract from the mask" },
+                    .semantics { contentDescription = tr(R.string.add_to_or_subtract_from_the_mask) },
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.size(26.dp)) { drawAddSubtract() }
@@ -524,7 +529,7 @@ private fun MaskPartRows(vm: AppViewModel, ed: EditorState, m: MaskInfo, open: B
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { Canvas(Modifier.size(22.dp)) { drawMaskOpIcon(subtract) } }
-                        Text(if (subtract) "Subtract from \"${m.name}\"" else "Add to \"${m.name}\"", color = Lc.menuText, fontFamily = Inter, fontSize = 17.sp, maxLines = 1)
+                        Text(if (subtract) tr(R.string.mask_subtract_from, m.name) else tr(R.string.mask_add_to, m.name), color = Lc.menuText, fontFamily = Inter, fontSize = 17.sp, maxLines = 1)
                     }
                 }
             }
@@ -541,7 +546,7 @@ private fun AddSubtractRow(ed: EditorState, m: MaskInfo, subtract: Boolean) {
     ) {
         Canvas(Modifier.size(19.dp)) { drawMaskOpIcon(subtract) }
         Text(
-            if (subtract) "Subtract from \"${m.name}\"" else "Add to \"${m.name}\"",
+            if (subtract) tr(R.string.mask_subtract_from, m.name) else tr(R.string.mask_add_to, m.name),
             color = Lc.panelText,
             fontFamily = Inter,
             fontSize = 15.sp,
@@ -655,36 +660,36 @@ fun MaskPartBar(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (part == null) {
-                BarIcon(LcIcon.Trash, "Delete") { vm.maskCommand("mask.delete") }
+                BarIcon(LcIcon.Trash, tr(R.string.delete_2)) { vm.maskCommand("mask.delete") }
                 return@Column
             }
             val shape = runCatching { JSONObject(part.shape) }.getOrDefault(JSONObject())
             var tools = true
             when (part.kind) {
                 "colorRange", "luminanceRange" -> {
-                    BarBox("Pick", on = false, onClick = vm::repickPart) {
+                    BarBox(tr(R.string.pick), on = false, onClick = vm::repickPart) {
                         Canvas(Modifier.size(30.dp)) { drawDropper(pickedColor(part.kind, shape) ?: Lc.panelText) }
                     }
                     if (part.kind == "colorRange") {
                         val v = ed.liveShape["refine"] ?: shape.optDouble("refine", 50.0)
                         BarGap()
-                        BarValue("Refine", v, editing == "refine") { editing = if (editing == "refine") null else "refine" }
+                        BarValue(tr(R.string.refine), v, editing == "refine") { editing = if (editing == "refine") null else "refine" }
                     }
                 }
                 "radial" -> {
                     val v = ed.liveShape["feather"] ?: shape.optDouble("feather", 50.0)
-                    BarValue("Feather", v, editing == "feather") { editing = if (editing == "feather") null else "feather" }
+                    BarValue(tr(R.string.feather), v, editing == "feather") { editing = if (editing == "feather") null else "feather" }
                 }
                 "brush" -> {
-                    BarBox(if (ed.maskErase) "Paint" else "Erase", on = ed.maskErase, onClick = { ed.maskErase = !ed.maskErase }) {
+                    BarBox(if (ed.maskErase) tr(R.string.paint) else tr(R.string.erase), on = ed.maskErase, onClick = { ed.maskErase = !ed.maskErase }) {
                         LcIcon(if (ed.maskErase) LcIcon.PencilOff else LcIcon.Pencil, null, tint = Lc.panelText, size = 24.dp)
                     }
                     BarGap()
-                    BarValue("Size", ed.maskBrushSize * 1000.0, editing == "size") { editing = if (editing == "size") null else "size" }
+                    BarValue(tr(R.string.size), ed.maskBrushSize * 1000.0, editing == "size") { editing = if (editing == "size") null else "size" }
                     BarGap()
-                    BarValue("Feather", ed.maskBrushFeather.toDouble(), editing == "brushFeather") { editing = if (editing == "brushFeather") null else "brushFeather" }
+                    BarValue(tr(R.string.feather), ed.maskBrushFeather.toDouble(), editing == "brushFeather") { editing = if (editing == "brushFeather") null else "brushFeather" }
                     BarGap()
-                    BarValue("Flow", ed.maskBrushFlow.toDouble(), editing == "flow") { editing = if (editing == "flow") null else "flow" }
+                    BarValue(tr(R.string.flow), ed.maskBrushFlow.toDouble(), editing == "flow") { editing = if (editing == "flow") null else "flow" }
                 }
                 else -> tools = false
             }
@@ -694,10 +699,10 @@ fun MaskPartBar(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                 Box(Modifier.size(width = 22.dp, height = 1.dp).background(barDivider))
                 BarGap()
             }
-            Box(Modifier.size(48.dp).clickable(role = Role.Button) { vm.partCommand(i, "invert") }.semantics { contentDescription = "Invert" }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp).clickable(role = Role.Button) { vm.partCommand(i, "invert") }.semantics { contentDescription = tr(R.string.invert) }, contentAlignment = Alignment.Center) {
                 Canvas(Modifier.size(30.dp)) { drawInvertIcon(if (part.invert) Lc.panelText else Lc.chevron) }
             }
-            BarIcon(LcIcon.Trash, "Delete") { vm.partCommand(i, "delete") }
+            BarIcon(LcIcon.Trash, tr(R.string.delete_2)) { vm.partCommand(i, "delete") }
         }
         val open = editing
         if (open != null && part != null) {
@@ -706,7 +711,7 @@ fun MaskPartBar(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                 // the point toward the value's box: the lowest box's middle is 144.4 dp over the bar's foot, each above it 55.8 more
                 "refine", "feather" -> BarSlider(
                     ed,
-                    if (open == "refine") "Refine" else "Feather",
+                    if (open == "refine") tr(R.string.refine) else tr(R.string.feather),
                     ed.liveShape[open] ?: shape.optDouble(open, 50.0),
                     if (open == "refine") 1.0 else 0.0,
                     100.0,
@@ -715,9 +720,9 @@ fun MaskPartBar(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                     onChange = { vm.setShapeValue(open, it) },
                     onDone = vm::shapeDone,
                 )
-                "size" -> BarSlider(ed, "Size", ed.maskBrushSize * 1000.0, 2.0, 100.0, 256.dp, onChange = { ed.maskBrushSize = (it / 1000).toFloat() }, onDone = {})
-                "brushFeather" -> BarSlider(ed, "Feather", ed.maskBrushFeather.toDouble(), 0.0, 100.0, 200.2.dp, onChange = { ed.maskBrushFeather = it.toFloat() }, onDone = {})
-                "flow" -> BarSlider(ed, "Flow", ed.maskBrushFlow.toDouble(), 1.0, 100.0, 144.4.dp, onChange = { ed.maskBrushFlow = it.toFloat() }, onDone = {})
+                "size" -> BarSlider(ed, tr(R.string.size), ed.maskBrushSize * 1000.0, 2.0, 100.0, 256.dp, onChange = { ed.maskBrushSize = (it / 1000).toFloat() }, onDone = {})
+                "brushFeather" -> BarSlider(ed, tr(R.string.feather), ed.maskBrushFeather.toDouble(), 0.0, 100.0, 200.2.dp, onChange = { ed.maskBrushFeather = it.toFloat() }, onDone = {})
+                "flow" -> BarSlider(ed, tr(R.string.flow), ed.maskBrushFlow.toDouble(), 1.0, 100.0, 144.4.dp, onChange = { ed.maskBrushFlow = it.toFloat() }, onDone = {})
             }
         }
     }
@@ -932,15 +937,15 @@ private fun MaskThumb(m: MaskInfo, photoW: Float, photoH: Float, frame: Color?, 
 fun NewMaskSheet(vm: AppViewModel, op: String?, onDismiss: () -> Unit) {
     val uri = LocalUriHandler.current
     val title = when (op) {
-        "add" -> "Add to the mask"
-        "subtract" -> "Subtract from the mask"
-        else -> "Create new Mask"
+        "add" -> tr(R.string.add_to_the_mask)
+        "subtract" -> tr(R.string.subtract_from_the_mask)
+        else -> tr(R.string.create_new_mask)
     }
     // the reference's: inset 12.6 dp from the screen's sides, a bold title over a line, then its kinds as dark cards in groups
     LcSheet(onDismiss, inset = 12.6.dp) {
         Row(Modifier.fillMaxWidth().height(54.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = Lc.panelText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, modifier = Modifier.weight(1f))
-            BarButton(MdIcon.HelpOutline, "Help", size = 48.dp, iconSize = 24.dp, tint = Lc.panelText) { runCatching { uri.openUri(HELP_URL) } }
+            BarButton(MdIcon.HelpOutline, tr(R.string.help), size = 48.dp, iconSize = 24.dp, tint = Lc.panelText) { runCatching { uri.openUri(HELP_URL) } }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Lc.sectionChosen))
         Spacer(Modifier.height(16.dp))
@@ -977,8 +982,8 @@ fun NewMaskSheet(vm: AppViewModel, op: String?, onDismiss: () -> Unit) {
 @Composable
 fun MasksSheet(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
     LcSheet(onDismiss) {
-        SheetHeading("Masks")
-        SheetRow(LcIcon.Plus, "Create new mask") { ed.maskPicker = "new" }
+        SheetHeading(tr(R.string.masks))
+        SheetRow(LcIcon.Plus, tr(R.string.create_new_mask_2)) { ed.maskPicker = "new" }
         SheetDivider()
         ed.masks.forEach { m ->
             SheetRow(maskIcon(m.kind), m.name, selected = m.id == ed.selectedMask) {
@@ -1031,16 +1036,16 @@ fun MaskSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
 // ------------------------------------------------------------------------------------- the overlays' options
 
 /** The mask overlay's colours (the reference's three) with their names. */
-private val maskOverlayColors = listOf(0xFF0000 to "Red", 0x00FF00 to "Green", 0x0000FF to "Blue")
+private val maskOverlayColors get() = listOf(0xFF0000 to tr(R.string.red), 0x00FF00 to tr(R.string.green), 0x0000FF to tr(R.string.blue))
 
 /** The mask overlay's modes, in the reference's order: the engine's ids and their names. */
-val maskOverlayModes = listOf(
-    "color" to "Color Overlay",
-    "colorOnBw" to "Color Overlay on B&W",
-    "imageOnBw" to "Image on B&W",
-    "imageOnBlack" to "Image on Black",
-    "imageOnWhite" to "Image on White",
-    "whiteOnBlack" to "White on Black",
+val maskOverlayModes get() = listOf(
+    "color" to tr(R.string.color_overlay),
+    "colorOnBw" to tr(R.string.color_overlay_on_b_and_w),
+    "imageOnBw" to tr(R.string.image_on_b_and_w),
+    "imageOnBlack" to tr(R.string.image_on_black),
+    "imageOnWhite" to tr(R.string.image_on_white),
+    "whiteOnBlack" to tr(R.string.white_on_black),
 )
 
 private val optionText = Color(0xFFEBEBEB)
@@ -1055,18 +1060,18 @@ private val optionDivider = Color(0xFF4B4B4B)
 fun MaskOptionsSheet(vm: AppViewModel, onHelp: () -> Unit, onDismiss: () -> Unit) {
     var modes by remember { mutableStateOf(false) }
     LcSheet(onDismiss) {
-        OptionHeading("MASK OVERLAY")
-        OptionSwitch("Always show", vm.maskOverlayAlways) { vm.setMaskOptions(always = it) }
+        OptionHeading(tr(R.string.mask_overlay))
+        OptionSwitch(tr(R.string.always_show), vm.maskOverlayAlways) { vm.setMaskOptions(always = it) }
         Row(
             Modifier.fillMaxWidth().height(48.2.dp).clickable(role = Role.Button) { modes = true }.padding(start = 16.dp, end = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Mode", color = optionText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(tr(R.string.mode), color = optionText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
             Text(maskOverlayModes.firstOrNull { it.first == vm.maskOverlayMode }?.second.orEmpty(), color = optionText, fontFamily = Inter, fontSize = 15.sp)
             MdIcon(MdIcon.ChevronRight, null, tint = Lc.text, modifier = Modifier.padding(start = 14.dp))
         }
         Row(Modifier.fillMaxWidth().height(48.2.dp).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Color", color = optionText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(tr(R.string.color), color = optionText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
             maskOverlayColors.forEach { (rgb, name) ->
                 val on = vm.maskOverlayColor == rgb
                 Canvas(
@@ -1082,11 +1087,11 @@ fun MaskOptionsSheet(vm: AppViewModel, onHelp: () -> Unit, onDismiss: () -> Unit
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp).height(48.2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Opacity", color = optionText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+            Text(tr(R.string.opacity), color = optionText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
             // the slider's own 16 dp margins put its bar 16 dp in from the sheet's edge (the reference's)
             Box(Modifier.width(224.3.dp).fillMaxHeight(), contentAlignment = Alignment.TopStart) {
                 DevelopSlider(
-                    DevelopControl("mask.overlayOpacity", "Opacity", "", "", 0.0, 100.0, 50.0, 1.0, 0u, vm.maskOverlayOpacity.toDouble(), SliderTrack.Plain),
+                    DevelopControl("mask.overlayOpacity", tr(R.string.opacity), "", "", 0.0, 100.0, 50.0, 1.0, 0u, vm.maskOverlayOpacity.toDouble(), SliderTrack.Plain),
                     onChange = { vm.setMaskOptions(opacity = it.roundToInt()) },
                     onFinished = {},
                     onReset = { vm.setMaskOptions(opacity = 50) },
@@ -1096,15 +1101,15 @@ fun MaskOptionsSheet(vm: AppViewModel, onHelp: () -> Unit, onDismiss: () -> Unit
             }
         }
         OptionDivider()
-        OptionHeading("TOOL OVERLAY")
-        OptionSwitch("Always show", vm.toolOverlayAlways) { vm.setMaskOptions(tools = it) }
+        OptionHeading(tr(R.string.tool_overlay))
+        OptionSwitch(tr(R.string.always_show), vm.toolOverlayAlways) { vm.setMaskOptions(tools = it) }
         OptionDivider()
         Row(
             Modifier.padding(top = 6.dp).fillMaxWidth().height(48.2.dp).clickable(role = Role.Button, onClick = onHelp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.width(48.2.dp), contentAlignment = Alignment.Center) { MdIcon(MdIcon.HelpOutline, null, tint = optionText, size = 22.dp) }
-            Text("Help", color = optionText, fontFamily = Inter, fontSize = 15.sp)
+            Text(tr(R.string.help), color = optionText, fontFamily = Inter, fontSize = 15.sp)
         }
         Spacer(Modifier.height(2.2.dp))
     }
@@ -1122,7 +1127,7 @@ fun MaskOptionsSheet(vm: AppViewModel, onHelp: () -> Unit, onDismiss: () -> Unit
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(label, color = optionText, fontFamily = Inter, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    if (on) MdIcon(MdIcon.Check, "Selected", tint = optionText)
+                    if (on) MdIcon(MdIcon.Check, tr(R.string.selected), tint = optionText)
                 }
             }
             Spacer(Modifier.height(4.9.dp))
@@ -1409,7 +1414,7 @@ private fun MaskTint(hue: Double, sat: Double, onChange: (Double, Double) -> Uni
             Modifier.fillMaxWidth().height(48.dp).clickable(role = Role.Button) { open = !open }.padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Color", color = Lc.panelText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
+            Text(tr(R.string.color), color = Lc.panelText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
             Canvas(Modifier.size(26.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, Lc.panelButtonBorder, RoundedCornerShape(4.dp))) {
                 if (sat > 0.0) {
                     drawRect(Color.hsv(hue.toFloat().mod(360f), (sat / 100.0).toFloat().coerceIn(0f, 1f), 1f))
@@ -1458,7 +1463,7 @@ private fun MaskTint(hue: Double, sat: Double, onChange: (Double, Double) -> Uni
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                PanelButton("Clear", LcIcon.Close, enabled = sat > 0.0) {
+                PanelButton(tr(R.string.clear), LcIcon.Close, enabled = sat > 0.0) {
                     change(hue, 0.0)
                     done()
                 }
@@ -1635,11 +1640,11 @@ fun RenameMaskDialog(initial: String, onDismiss: () -> Unit, onDone: (String) ->
                 .background(Lc.dialog)
                 .padding(start = 24.5.dp, end = 24.dp, top = 24.dp, bottom = 21.8.dp),
         ) {
-            Text("Rename", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(tr(R.string.rename), color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().height(1.dp).background(dialogRule))
             Spacer(Modifier.height(20.dp))
-            Text("Mask Name", color = fieldLabel, fontFamily = Inter, fontSize = 15.sp)
+            Text(tr(R.string.mask_name), color = fieldLabel, fontFamily = Inter, fontSize = 15.sp)
             Spacer(Modifier.height(5.9.dp))
             Row(
                 Modifier
@@ -1661,7 +1666,7 @@ fun RenameMaskDialog(initial: String, onDismiss: () -> Unit, onDone: (String) ->
                     keyboardActions = KeyboardActions(onDone = { if (field.text.isNotBlank()) onDone(field.text) }),
                     modifier = Modifier.weight(1f).focusRequester(focus),
                 )
-                BarButton(MdIcon.Close, "Clear", size = 36.dp, iconSize = 20.dp, tint = Lc.panelText) { field = TextFieldValue("") }
+                BarButton(MdIcon.Close, tr(R.string.clear), size = 36.dp, iconSize = 20.dp, tint = Lc.panelText) { field = TextFieldValue("") }
             }
             Spacer(Modifier.height(32.1.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -1672,7 +1677,7 @@ fun RenameMaskDialog(initial: String, onDismiss: () -> Unit, onDone: (String) ->
                         .border(1.5.dp, cancelEdge, RoundedCornerShape(50))
                         .clickable(role = Role.Button, onClick = onDismiss),
                     contentAlignment = Alignment.Center,
-                ) { Text("Cancel", color = cancelEdge, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                ) { Text(tr(R.string.cancel), color = cancelEdge, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
                 Spacer(Modifier.width(15.6.dp))
                 Box(
                     Modifier
@@ -1681,7 +1686,7 @@ fun RenameMaskDialog(initial: String, onDismiss: () -> Unit, onDone: (String) ->
                         .background(Lc.primary)
                         .clickable(role = Role.Button) { if (field.text.isNotBlank()) onDone(field.text) },
                     contentAlignment = Alignment.Center,
-                ) { Text("OK", color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
+                ) { Text(tr(R.string.ok), color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Bold, fontSize = 16.sp) }
             }
         }
     }

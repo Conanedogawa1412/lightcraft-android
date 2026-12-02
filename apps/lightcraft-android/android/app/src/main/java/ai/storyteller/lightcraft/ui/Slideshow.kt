@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.DevelopControl
 import ai.storyteller.lightcraft.core.SliderTrack
 import android.app.Activity
@@ -53,7 +54,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 /** The slideshow's transitions, as the reference names them. */
-val slideTransitions = listOf("none" to "No Transition", "fade" to "Cross Fade", "wipe" to "Wipe", "flip" to "Flip")
+val slideTransitions get() = listOf("none" to tr(R.string.no_transition), "fade" to tr(R.string.cross_fade), "wipe" to tr(R.string.wipe), "flip" to tr(R.string.flip))
 
 /**
  * The grid's photos full screen, wrapping: each stays the chosen seconds and gives way to the next
@@ -145,27 +146,27 @@ fun Slideshow(vm: AppViewModel) {
         }
         if (options) {
             LcSheet({ options = false }) {
-                SheetHeading("Slide show options")
+                SheetHeading(tr(R.string.slide_show_options))
                 slideTransitions.forEach { (id, label) -> RadioRow(label, vm.slideTransition == id) { vm.setSlideshow(transition = id) } }
                 DevelopSlider(
-                    DevelopControl("slideshow.seconds", "Duration", "", "", 1.0, 10.0, 4.0, 1.0, 0u, vm.slideSeconds.toDouble(), SliderTrack.Plain),
+                    DevelopControl("slideshow.seconds", tr(R.string.duration), "", "", 1.0, 10.0, 4.0, 1.0, 0u, vm.slideSeconds.toDouble(), SliderTrack.Plain),
                     onChange = { vm.setSlideshow(seconds = it.toInt()) },
                     onFinished = {},
                     onReset = { vm.setSlideshow(seconds = 4) },
-                    label = "Duration (s)",
+                    label = tr(R.string.duration_s),
                     modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
                 )
             }
         }
         if (paused) {
             Row(Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(MdIcon.Close, "End the slideshow", size = 48.dp, tint = Color.White) { vm.stopSlideshow() }
+                BarButton(MdIcon.Close, tr(R.string.end_the_slideshow), size = 48.dp, tint = Color.White) { vm.stopSlideshow() }
                 Spacer(Modifier.weight(1f))
-                BarButton(LcIcon.Play, "Play", size = 48.dp, tint = Color.White) { paused = false }
-                BarButton(MdIcon.MoreVert, "Slideshow options", size = 48.dp, tint = Color.White) { options = true }
+                BarButton(LcIcon.Play, tr(R.string.play), size = 48.dp, tint = Color.White) { paused = false }
+                BarButton(MdIcon.MoreVert, tr(R.string.slideshow_options), size = 48.dp, tint = Color.White) { options = true }
             }
             Text(
-                "Paused · ${index + 1} of ${vm.photos.size}",
+                tr(R.string.slideshow_paused, "${index + 1}", "${vm.photos.size}"),
                 color = Lc.text,
                 fontFamily = Inter,
                 fontSize = 13.sp,

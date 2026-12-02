@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.engineVersion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -78,7 +79,7 @@ fun DrawerPage(title: String, onBack: () -> Unit, content: @Composable ColumnSco
         Column(Modifier.fillMaxWidth().background(Lc.bar)) {
             StatusStrip()
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(MdIcon.ArrowBack, "Back", size = 55.9.dp, tint = Lc.text, onClick = onBack)
+                BarButton(MdIcon.ArrowBack, tr(R.string.back), size = 55.9.dp, tint = Lc.text, onClick = onBack)
                 Spacer(Modifier.width(20.dp))
                 Text(title, color = Lc.text, fontFamily = Inter, fontSize = 18.sp, modifier = Modifier.semantics { heading() })
             }
@@ -115,7 +116,7 @@ private fun PageDialog(title: String, onBack: () -> Unit, content: @Composable C
             Box(Modifier.fillMaxWidth().height(56.dp)) {
                 Text(title, color = Lc.text, fontFamily = Inter, fontSize = 18.sp, modifier = Modifier.align(Alignment.CenterStart).padding(start = 68.dp).semantics { heading() })
                 Box(Modifier.align(Alignment.CenterStart).offset(x = 406.4.dp)) {
-                    BarButton(MdIcon.Close, "Close", size = 48.dp, iconSize = 22.5.dp, tint = Lc.text, onClick = onBack)
+                    BarButton(MdIcon.Close, tr(R.string.close), size = 48.dp, iconSize = 22.5.dp, tint = Lc.text, onClick = onBack)
                 }
             }
             Box(Modifier.fillMaxWidth().height(2.dp).background(Lc.divider))
@@ -181,7 +182,7 @@ private fun OptionRow(label: String, selected: Boolean = false, chevron: Boolean
     ) {
         Text(label, color = if (selected) Lc.choice else pageText, fontFamily = Inter, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f))
         when {
-            selected -> MdIcon(MdIcon.Check, "Selected", tint = Lc.check)
+            selected -> MdIcon(MdIcon.Check, tr(R.string.selected), tint = Lc.check)
             chevron -> MdIcon(MdIcon.ChevronRight, null, tint = pageText)
         }
     }
@@ -197,13 +198,13 @@ fun PreferencesPage(vm: AppViewModel, onBack: () -> Unit) {
         ImportOptionsPage(vm) { sub = null }
         return
     }
-    DrawerPage("Preferences", onBack) {
+    DrawerPage(tr(R.string.preferences), onBack) {
         // the reference's rows that open pages come first
-        PageGroup { PageRow("Photo import options", null) { sub = "import" } }
+        PageGroup { PageRow(tr(R.string.photo_import_options), null) { sub = "import" } }
         gpu?.let { on ->
             PageGroup {
-                PageHeading("Rendering")
-                PageSwitch("Render with the GPU", "Faster where the phone's graphics driver can run LightCraft's shaders. Turn it off if photos look wrong.", on) { v ->
+                PageHeading(tr(R.string.rendering))
+                PageSwitch(tr(R.string.render_with_the_gpu), tr(R.string.faster_where_the_phone_s_graphics_driver_can_run), on) { v ->
                     gpu = v
                     vm.setGpu(v)
                 }
@@ -227,13 +228,13 @@ private fun ImportOptionsPage(vm: AppViewModel, onBack: () -> Unit) {
     var sheet by remember { mutableStateOf<String?>(null) }
     var editingCopyright by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
-        DrawerPage("Photo import options", onBack) {
+        DrawerPage(tr(R.string.photo_import_options), onBack) {
             PageGroup {
-                PageRow("Raw defaults", if (rawPreset == null) "LightCraft default" else presetName ?: "Preset") { sheet = "raw" }
-                PageRow("Add copyright", copyright.ifBlank { "Off" }) { editingCopyright = true }
+                PageRow(tr(R.string.raw_defaults), if (rawPreset == null) tr(R.string.lightcraft_default) else presetName ?: tr(R.string.preset)) { sheet = "raw" }
+                PageRow(tr(R.string.add_copyright), copyright.ifBlank { tr(R.string.off) }) { editingCopyright = true }
             }
             Text(
-                "Raw defaults are how raw photos look as they come in; the copyright goes to photos that don't carry one.",
+                tr(R.string.raw_defaults_are_how_raw_photos_look_as_they_com),
                 color = pageNote,
                 fontFamily = Inter,
                 fontSize = 13.sp,
@@ -246,20 +247,20 @@ private fun ImportOptionsPage(vm: AppViewModel, onBack: () -> Unit) {
                 if (which == "raw") {
                     // the reference's sheet: its default or a preset (ticked), then Choose preset
                     Spacer(Modifier.height(10.dp))
-                    OptionRow("LightCraft default", selected = rawPreset == null) {
+                    OptionRow(tr(R.string.lightcraft_default), selected = rawPreset == null) {
                         sheet = null
                         vm.changeImportDefaults(JSONObject().put("rawPreset", "default"))
                     }
-                    OptionRow(presetName?.let { "Preset: $it" } ?: "Preset", selected = rawPreset != null) { sheet = "presets" }
+                    OptionRow(presetName?.let { tr(R.string.msg_preset_applied, engineText(it)) } ?: tr(R.string.preset), selected = rawPreset != null) { sheet = "presets" }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF171717)))
-                    OptionRow("Choose preset", chevron = true) { sheet = "presets" }
+                    OptionRow(tr(R.string.choose_preset), chevron = true) { sheet = "presets" }
                     Spacer(Modifier.height(8.dp))
                 } else {
-                    SheetHeading("Presets")
+                    SheetHeading(tr(R.string.presets))
                     vm.presets.groupBy { it.group }.forEach { (group, presets) ->
-                        Text(group, color = pageNote, fontFamily = Inter, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp))
+                        Text(engineText(group), color = pageNote, fontFamily = Inter, fontSize = 13.sp, modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 4.dp))
                         presets.forEach { p ->
-                            OptionRow(p.name, selected = p.id == rawPreset) {
+                            OptionRow(engineText(p.name), selected = p.id == rawPreset) {
                                 sheet = null
                                 vm.changeImportDefaults(JSONObject().put("rawPreset", p.id))
                             }
@@ -271,7 +272,7 @@ private fun ImportOptionsPage(vm: AppViewModel, onBack: () -> Unit) {
         }
     }
     if (editingCopyright) {
-        NameDialog("Add copyright", "Done", initial = copyright, allowBlank = true, fieldLabel = "Copyright (empty: none)", onDismiss = { editingCopyright = false }) { text ->
+        NameDialog(tr(R.string.add_copyright), tr(R.string.done_2), initial = copyright, allowBlank = true, fieldLabel = tr(R.string.copyright_empty_none), onDismiss = { editingCopyright = false }) { text ->
             editingCopyright = false
             vm.changeImportDefaults(JSONObject().put("copyright", text.trim()))
         }
@@ -284,15 +285,15 @@ fun StoragePage(vm: AppViewModel, onBack: () -> Unit) {
     var info by remember { mutableStateOf<StorageInfo?>(null) }
     LaunchedEffect(Unit) { info = vm.storageInfo() }
     var details by remember { mutableStateOf(true) }
-    DrawerPage("Local storage", onBack) {
+    DrawerPage(tr(R.string.local_storage), onBack) {
         val s = info
         Column(Modifier.padding(horizontal = 32.6.dp).widthIn(max = 460.dp).fillMaxWidth()) {
             Spacer(Modifier.height(27.7.dp))
-            Text("Storage used", color = pageNote, fontFamily = Inter, fontSize = 13.sp)
+            Text(tr(R.string.storage_used), color = pageNote, fontFamily = Inter, fontSize = 13.sp)
             Spacer(Modifier.height(15.dp))
-            Text("Phone storage", color = pageText, fontFamily = Inter, fontSize = 15.sp)
+            Text(tr(R.string.phone_storage), color = pageText, fontFamily = Inter, fontSize = 15.sp)
             Spacer(Modifier.height(36.dp))
-            Text("SPACE USED", color = pageNote, fontFamily = Inter, fontSize = 13.sp)
+            Text(tr(R.string.space_used), color = pageNote, fontFamily = Inter, fontSize = 13.sp)
             Spacer(Modifier.height(12.dp))
             // the phone's space: used, of which LightCraft's library in blue
             val total = s?.deviceTotal?.coerceAtLeast(1L) ?: 1L
@@ -304,7 +305,7 @@ fun StoragePage(vm: AppViewModel, onBack: () -> Unit) {
             }
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth()) {
-                Text(s?.let { "${gb(it.deviceTotal - it.deviceFree)} of ${gb(it.deviceTotal)} used" } ?: "…", color = pageText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(s?.let { tr(R.string.storage_used_of, gb(it.deviceTotal - it.deviceFree), gb(it.deviceTotal)) } ?: "…", color = pageText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 Text(s?.let { "${gb(it.deviceFree)} free" } ?: "", color = pageText, fontFamily = Inter, fontSize = 15.sp)
             }
             Spacer(Modifier.height(16.dp))
@@ -315,12 +316,12 @@ fun StoragePage(vm: AppViewModel, onBack: () -> Unit) {
                 Spacer(Modifier.width(7.8.dp))
                 MdIcon(if (details) MdIcon.ExpandMore else MdIcon.ChevronRight, null, tint = pageText, size = 16.dp)
                 Spacer(Modifier.width(12.2.dp))
-                Text("Details", color = pageText, fontFamily = Inter, fontSize = 15.sp)
+                Text(tr(R.string.details), color = pageText, fontFamily = Inter, fontSize = 15.sp)
             }
             if (details && s != null) {
-                DetailRow(Lc.highlight, "LightCraft's library (${s.photos} photos)", gb(s.libraryBytes))
-                DetailRow(Lc.textDim, "Everything else", gb((s.deviceTotal - s.deviceFree - s.libraryBytes).coerceAtLeast(0L)))
-                DetailRow(Lc.divider, "Free", gb(s.deviceFree))
+                DetailRow(Lc.highlight, tr(R.string.storage_library, "${s.photos}"), gb(s.libraryBytes))
+                DetailRow(Lc.textDim, tr(R.string.everything_else), gb((s.deviceTotal - s.deviceFree - s.libraryBytes).coerceAtLeast(0L)))
+                DetailRow(Lc.divider, tr(R.string.free), gb(s.deviceFree))
                 Spacer(Modifier.height(12.dp))
                 Text(s.libraryPath, color = pageNote, fontFamily = Inter, fontSize = 13.sp, lineHeight = 16.sp)
             }
@@ -348,19 +349,19 @@ fun AboutPage(vm: AppViewModel, onBack: () -> Unit) {
     var text by remember { mutableStateOf("") }
     LaunchedEffect(Unit) { text = vm.about() }
     val uri = LocalUriHandler.current
-    DrawerPage("About LightCraft", onBack) {
+    DrawerPage(tr(R.string.about_lightcraft), onBack) {
         Column(Modifier.padding(horizontal = 28.7.dp).widthIn(max = 468.dp).fillMaxWidth()) {
             Spacer(Modifier.height(23.8.dp))
             Row(Modifier.fillMaxWidth()) {
-                Text("LIGHTCRAFT ANDROID", color = pageText, fontFamily = Inter, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(tr(R.string.lightcraft_android), color = pageText, fontFamily = Inter, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 Text("v${engineVersion()}", color = pageText, fontFamily = Inter, fontSize = 13.sp)
             }
             Spacer(Modifier.height(16.dp))
-            Text("Open source under the MIT or Apache-2.0 licence. Your photos stay on this phone: LightCraft sends nothing anywhere.", color = pageNote, fontFamily = Inter, fontSize = 13.sp, lineHeight = 16.sp)
+            Text(tr(R.string.open_source_under_the_mit_or_apache_2_0_licence), color = pageNote, fontFamily = Inter, fontSize = 13.sp, lineHeight = 16.sp)
             Spacer(Modifier.height(16.dp))
             Text(text, color = pageNote, fontFamily = Inter, fontSize = 13.sp, lineHeight = 16.sp)
-            AboutLink("SOURCE CODE", HELP_URL) { runCatching { uri.openUri(HELP_URL) } }
-            AboutLink("THIRD-PARTY LICENCES", "$HELP_URL/blob/main/apps/lightcraft-android/README.md") {
+            AboutLink(tr(R.string.source_code), HELP_URL) { runCatching { uri.openUri(HELP_URL) } }
+            AboutLink(tr(R.string.third_party_licences), "$HELP_URL/blob/main/apps/lightcraft-android/README.md") {
                 runCatching { uri.openUri("$HELP_URL/blob/main/apps/lightcraft-android/README.md") }
             }
         }

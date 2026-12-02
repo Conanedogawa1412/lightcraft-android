@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.DevelopControl
 import ai.storyteller.lightcraft.core.SliderTrack
 import ai.storyteller.lightcraft.core.SpotInfo
@@ -280,7 +281,7 @@ fun SpotMenuSheet(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
             }
         }
         if (spot != null && spot.mode != "remove") {
-            SpotMenuRow(MdIcon.RotateRight, "New source") {
+            SpotMenuRow(MdIcon.RotateRight, tr(R.string.new_source)) {
                 onDismiss()
                 vm.newSpotSource()
             }
@@ -298,14 +299,14 @@ private fun SpotMenuRow(icon: Glyph, label: String, checked: Boolean = false, on
     ) {
         GlyphIcon(icon, null, tint = spotMenuText, size = 22.dp)
         Text(label, color = spotMenuText, fontFamily = Inter, fontSize = 16.sp, modifier = Modifier.padding(start = 32.dp).weight(1f))
-        if (checked) MdIcon(MdIcon.Check, "Selected", tint = spotMenuText)
+        if (checked) MdIcon(MdIcon.Check, tr(R.string.selected), tint = spotMenuText)
     }
 }
 
 private val spotMenuText = Color(0xFFEBEBEB)
 
 /** How Remove takes things away: its name and icon. */
-private val removeModes = listOf<Triple<String, String, Glyph>>(Triple("remove", "Remove", LcIcon.Heal), Triple("heal", "Heal", MdIcon.Healing), Triple("clone", "Clone", LcIcon.Clone))
+private val removeModes get() = listOf<Triple<String, String, Glyph>>(Triple("remove", tr(R.string.remove), LcIcon.Heal), Triple("heal", tr(R.string.heal), MdIcon.Healing), Triple("clone", tr(R.string.clone), LcIcon.Clone))
 
 /**
  * Remove's panel, as the reference's: the way it takes things away (a 40 dp blue button, its name
@@ -326,23 +327,23 @@ fun RemoveSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
             LazyColumn(Modifier.sheetList(), contentPadding = PaddingValues(bottom = 16.dp)) {
                 item(key = "head") {
                     Row(Modifier.fillMaxWidth().height(48.dp).padding(end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).clickable(role = Role.Button) { refine = false }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(48.dp).clickable(role = Role.Button) { refine = false }.semantics { contentDescription = tr(R.string.back) }, contentAlignment = Alignment.Center) {
                             LcIcon(LcIcon.Back, null, tint = Lc.panelText, size = 22.dp, weight = 1.2f)
                         }
-                        Text("Refine", color = Lc.panelText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                        if (selected != null) PanelButton("Delete", LcIcon.Trash) { vm.deleteSpot() }
+                        Text(tr(R.string.refine), color = Lc.panelText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                        if (selected != null) PanelButton(tr(R.string.delete_2), LcIcon.Trash) { vm.deleteSpot() }
                     }
                 }
                 item(key = "size") {
-                    val c = brushControl("brush.size", "Size", 2.0, 100.0, 25.0, size)
+                    val c = brushControl("brush.size", tr(R.string.size), 2.0, 100.0, 25.0, size)
                     DevelopSlider(c, onChange = { vm.setBrush(size = (it / 1000).toFloat()) }, onFinished = { vm.brushDone() }, onReset = { vm.setBrush(size = 0.025f); vm.brushDone() })
                 }
                 item(key = "feather") {
-                    val c = brushControl("brush.feather", "Feather", 0.0, 100.0, 50.0, feather)
+                    val c = brushControl("brush.feather", tr(R.string.feather), 0.0, 100.0, 50.0, feather)
                     DevelopSlider(c, onChange = { vm.setBrush(feather = it.toFloat()) }, onFinished = { vm.brushDone() }, onReset = { vm.setBrush(feather = 50f); vm.brushDone() })
                 }
                 item(key = "opacity") {
-                    val c = brushControl("brush.opacity", "Opacity", 1.0, 100.0, 100.0, opacity)
+                    val c = brushControl("brush.opacity", tr(R.string.opacity), 1.0, 100.0, 100.0, opacity)
                     DevelopSlider(c, onChange = { vm.setBrush(opacity = it.toFloat()) }, onFinished = { vm.brushDone() }, onReset = { vm.setBrush(opacity = 100f); vm.brushDone() })
                 }
             }
@@ -352,7 +353,7 @@ fun RemoveSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
         val sideways = LocalSheetLimit.current == null
         LazyColumn(Modifier.sheetList(), contentPadding = PaddingValues(top = 20.dp, bottom = 8.dp)) {
             item(key = "mode-size") {
-                val c = brushControl("brush.size", "Size", 2.0, 100.0, 25.0, size)
+                val c = brushControl("brush.size", tr(R.string.size), 2.0, 100.0, 25.0, size)
                 val slider = @Composable { m: Modifier ->
                     DevelopSlider(
                         c,
@@ -379,7 +380,7 @@ fun RemoveSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                 Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 68.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f))
                     // as the reference's: faint until there is a spot to refine
-                    PanelButton("Refine", LcIcon.Pencil, enabled = ed.spots.isNotEmpty()) { refine = true }
+                    PanelButton(tr(R.string.refine), LcIcon.Pencil, enabled = ed.spots.isNotEmpty()) { refine = true }
                 }
             }
         }
@@ -403,7 +404,7 @@ private fun RemoveModeButton(mode: String, pill: Boolean = false, modifier: Modi
                     .clip(RoundedCornerShape(5.dp))
                     .background(Lc.primaryBlue)
                     .clickable(role = Role.DropdownList) { open = true }
-                    .semantics { contentDescription = "$label: change how spots are removed" },
+                    .semantics { contentDescription = tr(R.string.cd_spot_mode, label) },
                 contentAlignment = Alignment.Center,
             ) {
                 if (pill) {

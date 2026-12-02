@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -42,26 +43,26 @@ data class SettingsChoice(val id: String, val label: String)
 data class SettingsSection(val label: String, val items: List<SettingsChoice>)
 
 /** The engine's settings groups in the reference's sections and order. */
-val settingsSections: List<SettingsSection> = listOf(
-    SettingsSection("Profile", listOf(SettingsChoice("profile", "Profile"), SettingsChoice("treatment", "Black & White"))),
-    SettingsSection("Light", listOf(SettingsChoice("light", "Light"), SettingsChoice("toneCurve", "Curve"))),
+val settingsSections: List<SettingsSection> get() = listOf(
+    SettingsSection(tr(R.string.profile), listOf(SettingsChoice("profile", tr(R.string.profile)), SettingsChoice("treatment", tr(R.string.black_and_white)))),
+    SettingsSection(tr(R.string.light), listOf(SettingsChoice("light", tr(R.string.light)), SettingsChoice("toneCurve", tr(R.string.curve)))),
     SettingsSection(
-        "Color",
+        tr(R.string.color),
         listOf(
-            SettingsChoice("whiteBalance", "White Balance"),
-            SettingsChoice("color", "Vibrance and Saturation"),
-            SettingsChoice("colorMixer", "Color Mix"),
-            SettingsChoice("colorGrading", "Color Grading"),
+            SettingsChoice("whiteBalance", tr(R.string.white_balance)),
+            SettingsChoice("color", tr(R.string.vibrance_and_saturation)),
+            SettingsChoice("colorMixer", tr(R.string.color_mix)),
+            SettingsChoice("colorGrading", tr(R.string.color_grading)),
         ),
     ),
-    SettingsSection("Effects", listOf(SettingsChoice("effects", "Effects"), SettingsChoice("vignette", "Vignette"), SettingsChoice("grain", "Grain"))),
-    SettingsSection("Detail", listOf(SettingsChoice("detail", "Sharpening and Noise Reduction"))),
-    SettingsSection("Optics", listOf(SettingsChoice("optics", "Optics"))),
-    SettingsSection("Geometry", listOf(SettingsChoice("geometry", "Geometry"))),
-    SettingsSection("Crop", listOf(SettingsChoice("crop", "Crop"))),
-    SettingsSection("Masking", listOf(SettingsChoice("masks", "Masking"))),
-    SettingsSection("Remove", listOf(SettingsChoice("spots", "Healing"), SettingsChoice("redEye", "Red Eye"))),
-    SettingsSection("Calibration", listOf(SettingsChoice("calibration", "Calibration"))),
+    SettingsSection(tr(R.string.effects), listOf(SettingsChoice("effects", tr(R.string.effects)), SettingsChoice("vignette", tr(R.string.vignette)), SettingsChoice("grain", tr(R.string.grain)))),
+    SettingsSection(tr(R.string.detail), listOf(SettingsChoice("detail", tr(R.string.sharpening_and_noise_reduction)))),
+    SettingsSection(tr(R.string.optics), listOf(SettingsChoice("optics", tr(R.string.optics)))),
+    SettingsSection(tr(R.string.geometry), listOf(SettingsChoice("geometry", tr(R.string.geometry)))),
+    SettingsSection(tr(R.string.crop), listOf(SettingsChoice("crop", tr(R.string.crop)))),
+    SettingsSection(tr(R.string.masking), listOf(SettingsChoice("masks", tr(R.string.masking)))),
+    SettingsSection(tr(R.string.remove), listOf(SettingsChoice("spots", tr(R.string.healing)), SettingsChoice("redEye", tr(R.string.red_eye)))),
+    SettingsSection(tr(R.string.calibration), listOf(SettingsChoice("calibration", tr(R.string.calibration)))),
 )
 
 /** Every group id. */
@@ -102,11 +103,11 @@ fun SettingsPickerPage(
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 val section = open
                 if (section == null) {
-                    BarButton(MdIcon.Close, "Cancel", size = 56.dp, tint = Color.White, onClick = onDismiss)
+                    BarButton(MdIcon.Close, tr(R.string.cancel), size = 56.dp, tint = Color.White, onClick = onDismiss)
                     Text(title, color = Color.White, fontFamily = Inter, fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                    BarButton(MdIcon.Check, "OK", size = 56.dp, tint = Color.White) { onDone(chosen) }
+                    BarButton(MdIcon.Check, tr(R.string.ok), size = 56.dp, tint = Color.White) { onDone(chosen) }
                 } else {
-                    BarButton(MdIcon.ArrowBack, "Back", size = 56.dp, tint = Color.White) { open = null }
+                    BarButton(MdIcon.ArrowBack, tr(R.string.back), size = 56.dp, tint = Color.White) { open = null }
                     Text(section.label, color = Color.White, fontFamily = Inter, fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
                 }
             }
@@ -119,15 +120,15 @@ fun SettingsPickerPage(
                         Modifier.clickable(role = Role.DropdownList) { selecting = true }.padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Select", color = optionText, fontFamily = Inter, fontSize = 17.sp)
+                        Text(tr(R.string.select), color = optionText, fontFamily = Inter, fontSize = 17.sp)
                         LcIcon(LcIcon.ChevronDown, null, tint = optionText, size = 18.dp, modifier = Modifier.padding(start = 6.dp))
                     }
                     LcMenu(expanded = selecting, onDismiss = { selecting = false }) {
                         listOf(
-                            "All" to allSettingsGroups,
-                            "Default" to defaultSettingsGroups,
-                            "Modified" to (modifiedGroups ?: emptySet()),
-                            "None" to emptySet(),
+                            tr(R.string.all) to allSettingsGroups,
+                            tr(R.string.default_label) to defaultSettingsGroups,
+                            tr(R.string.modified) to (modifiedGroups ?: emptySet()),
+                            tr(R.string.none) to emptySet(),
                         ).forEach { (label, groups) ->
                             MenuItem(label) {
                                 selecting = false
@@ -218,19 +219,19 @@ fun CreatePresetPage(vm: AppViewModel, onDismiss: () -> Unit) {
     var choosing by remember { mutableStateOf(false) }
     var naming by remember { mutableStateOf(false) }
     if (naming) {
-        NameDialog("New Preset Group", "Create", onDismiss = { naming = false }) { g ->
+        NameDialog(tr(R.string.new_preset_group), tr(R.string.create), onDismiss = { naming = false }) { g ->
             naming = false
             if (g.isNotBlank()) group = g.trim()
         }
     }
     SettingsPickerPage(
-        "New Preset",
+        tr(R.string.new_preset),
         defaultSettingsGroups,
         modified = { vm.modifiedGroups() },
         onDismiss = onDismiss,
         header = {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                Text("Preset Name", color = Color(0xFF999999), fontFamily = Inter, fontSize = 15.sp)
+                Text(tr(R.string.preset_name), color = Color(0xFF999999), fontFamily = Inter, fontSize = 15.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BasicTextField(
                         name,
@@ -238,33 +239,33 @@ fun CreatePresetPage(vm: AppViewModel, onDismiss: () -> Unit) {
                         singleLine = true,
                         textStyle = TextStyle(color = optionText, fontFamily = Inter, fontSize = 17.sp),
                         cursorBrush = SolidColor(Lc.primary),
-                        modifier = Modifier.weight(1f).padding(vertical = 10.dp).semantics { contentDescription = "Preset Name" },
+                        modifier = Modifier.weight(1f).padding(vertical = 10.dp).semantics { contentDescription = tr(R.string.preset_name) },
                         decorationBox = { inner ->
                             Box {
-                                if (name.isEmpty()) Text("Untitled Preset", color = countText, fontFamily = Inter, fontSize = 17.sp)
+                                if (name.isEmpty()) Text(tr(R.string.untitled_preset), color = countText, fontFamily = Inter, fontSize = 17.sp)
                                 inner()
                             }
                         },
                     )
-                    if (name.isNotEmpty()) BarButton(MdIcon.Close, "Clear the name", size = 40.dp, iconSize = 18.dp, tint = countText) { name = "" }
+                    if (name.isNotEmpty()) BarButton(MdIcon.Close, tr(R.string.clear_the_name), size = 40.dp, iconSize = 18.dp, tint = countText) { name = "" }
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF393939)))
             }
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-                Text("Preset Group", color = Color(0xFF999999), fontFamily = Inter, fontSize = 15.sp)
+                Text(tr(R.string.preset_group), color = Color(0xFF999999), fontFamily = Inter, fontSize = 15.sp)
                 Box {
                     Row(Modifier.clickable(role = Role.DropdownList) { choosing = true }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(group, color = optionText, fontFamily = Inter, fontSize = 17.sp)
+                        Text(engineText(group), color = optionText, fontFamily = Inter, fontSize = 17.sp)
                         LcIcon(LcIcon.ChevronDown, null, tint = optionText, size = 18.dp, modifier = Modifier.padding(start = 6.dp))
                     }
                     LcMenu(expanded = choosing, onDismiss = { choosing = false }) {
                         groups.forEach { g ->
-                            MenuItem(g) {
+                            MenuItem(engineText(g)) {
                                 choosing = false
                                 group = g
                             }
                         }
-                        MenuItem("New Preset Group") {
+                        MenuItem(tr(R.string.new_preset_group)) {
                             choosing = false
                             naming = true
                         }
@@ -274,6 +275,6 @@ fun CreatePresetPage(vm: AppViewModel, onDismiss: () -> Unit) {
         },
     ) { chosen ->
         onDismiss()
-        vm.createPreset(name.ifBlank { "Untitled Preset" }, group, chosen)
+        vm.createPreset(name.ifBlank { tr(R.string.untitled_preset) }, group, chosen)
     }
 }

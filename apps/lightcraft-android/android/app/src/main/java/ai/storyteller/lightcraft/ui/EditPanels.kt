@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.Choice
 import ai.storyteller.lightcraft.core.DevelopControl
 import ai.storyteller.lightcraft.core.PhotoFlag
@@ -184,11 +185,11 @@ fun SectionSheet(vm: AppViewModel, ed: EditorState, section: EditSection, modifi
                 else -> ColorPanel(vm, ed)
             }
             EditSection.EFFECTS -> {
-                Tabs(listOf("effects" to "Effects", "vignette" to "Vignette", "grain" to "Grain"), ed.effectsTab) { ed.effectsTab = it }
+                Tabs(listOf("effects" to tr(R.string.effects), "vignette" to tr(R.string.vignette), "grain" to tr(R.string.grain)), ed.effectsTab) { ed.effectsTab = it }
                 EffectsPanel(vm, ed)
             }
             EditSection.DETAIL -> {
-                Tabs(listOf("sharpening" to "Sharpening", "noise" to "Noise", "color" to "Color noise"), ed.detailTab) { ed.detailTab = it }
+                Tabs(listOf("sharpening" to tr(R.string.sharpening), "noise" to tr(R.string.noise), "color" to tr(R.string.color_noise)), ed.detailTab) { ed.detailTab = it }
                 DetailPanel(vm, ed)
             }
             EditSection.OPTICS -> OpticsPanel(vm, ed)
@@ -254,8 +255,8 @@ private fun BwButton(on: Boolean, onClick: () -> Unit) {
             .border(1.dp, if (on) Lc.primaryBlue else Lc.panelButtonBorder, shape)
             .toggleable(on, role = Role.Switch) { onClick() }
             .semantics {
-                contentDescription = "Black and white"
-                stateDescription = if (on) "On" else "Off"
+                contentDescription = tr(R.string.black_and_white_2)
+                stateDescription = if (on) tr(R.string.on) else tr(R.string.off)
             }
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -289,7 +290,7 @@ private fun DoneButton(faint: Boolean = false, onClick: () -> Unit) {
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text("DONE", color = if (faint) Lc.panelTextDim else Color(0xFFB0B0B0), fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 0.4.sp)
+        Text(tr(R.string.done), color = if (faint) Lc.panelTextDim else Color(0xFFB0B0B0), fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp, letterSpacing = 0.4.sp)
     }
 }
 
@@ -302,7 +303,7 @@ private fun TargetButton(on: Boolean, onClick: () -> Unit) {
             .clip(RoundedCornerShape(2.dp))
             .background(if (on) Lc.primaryBlue else Lc.panelButton)
             .toggleable(on, role = Role.Switch) { onClick() }
-            .semantics { contentDescription = "Targeted adjustment" },
+            .semantics { contentDescription = tr(R.string.targeted_adjustment) },
         contentAlignment = Alignment.Center,
     ) {
         LcIcon(LcIcon.TargetMove, null, tint = if (on) Color.White else Lc.panelTextDim, size = 26.dp)
@@ -330,7 +331,7 @@ private fun Slider(vm: AppViewModel, ed: EditorState, row: SliderRow) {
         onChange = { vm.onControlChange(c, it) },
         onFinished = vm::onControlChangeFinished,
         onReset = { vm.resetControl(c) },
-        label = row.label ?: c.label,
+        label = row.label ?: engineText(c.label),
         enabled = row.enabled(ed),
     )
 }
@@ -457,7 +458,7 @@ private fun LightPanel(vm: AppViewModel, ed: EditorState) {
         item(key = "buttons") {
             // Curve at the right, 10 dp from the panel's top and from the first slider
             Row(Modifier.fillMaxWidth().hiddenWhileDragging().padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp), horizontalArrangement = Arrangement.End) {
-                LcButton("Curve", LcIcon.CurveLine, textColor = Lc.panelText, pad = 10.dp) { vm.openCurve() }
+                LcButton(tr(R.string.curve), LcIcon.CurveLine, textColor = Lc.panelText, pad = 10.dp) { vm.openCurve() }
             }
         }
     }
@@ -474,7 +475,7 @@ private fun CurvePanel(vm: AppViewModel, ed: EditorState) {
     val curve = ed.curve
     Column(Modifier.fillMaxWidth().hiddenWhileDragging().padding(16.dp)) {
         Row(Modifier.fillMaxWidth().height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Curve", color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
+            Text(tr(R.string.curve), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
             DoneButton(faint = true) { ed.sub = null }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -543,9 +544,9 @@ private fun ColorPanel(vm: AppViewModel, ed: EditorState) {
             Row(Modifier.fillMaxWidth().hiddenWhileDragging().padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 BwButton(bw) { vm.toggleBlackAndWhite() }
                 Spacer(Modifier.weight(1f))
-                LcButton(if (sideways) null else "Grading", LcIcon.Grading, description = "Grading") { ed.sub = "grading" }
+                LcButton(if (sideways) null else tr(R.string.grading), LcIcon.Grading, description = tr(R.string.grading)) { ed.sub = "grading" }
                 Spacer(Modifier.width(10.dp))
-                LcButton(if (sideways) null else "Mix", null, description = "Mix", iconContent = { HueRing(17.dp) }) { ed.sub = "mix" }
+                LcButton(if (sideways) null else tr(R.string.mix), null, description = tr(R.string.mix), iconContent = { HueRing(17.dp) }) { ed.sub = "mix" }
             }
         }
         item(key = "wb") { WhiteBalanceRow(vm, ed, sideways) }
@@ -560,13 +561,13 @@ private fun WhiteBalanceRow(vm: AppViewModel, ed: EditorState, short: Boolean) {
     // as the reference's: a rendered file's list is As Shot, Auto and Custom
     val modes = vm.wbModes.filter { ed.info.raw || it.id in renderedWbModes }
     Box(Modifier.fillMaxWidth().hiddenWhileDragging().padding(top = 8.dp).height(48.dp)) {
-        Text(if (short) "WB" else "White balance", color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
+        Text(if (short) tr(R.string.wb) else tr(R.string.white_balance_2), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
         Box(Modifier.align(Alignment.Center)) {
             Row(
                 Modifier.height(39.dp).clip(RoundedCornerShape(4.dp)).clickable(role = Role.DropdownList) { open = true }.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(vm.wbModes.firstOrNull { it.id == mode }?.label ?: "As Shot", color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp)
+                Text(vm.wbModes.firstOrNull { it.id == mode }?.label?.let(::engineText) ?: tr(R.string.as_shot), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp)
                 Spacer(Modifier.width(3.dp))
                 LcIcon(LcIcon.ChevronDown, null, tint = Lc.panelText, size = 16.dp, weight = 1.4f)
             }
@@ -584,7 +585,7 @@ private fun WhiteBalanceRow(vm: AppViewModel, ed: EditorState, short: Boolean) {
                 .size(48.dp)
                 .clip(CircleShape)
                 .toggleable(ed.pickingWb, role = Role.Switch) { ed.pickingWb = it }
-                .semantics { contentDescription = "White balance selector" },
+                .semantics { contentDescription = tr(R.string.white_balance_selector) },
             contentAlignment = Alignment.Center,
         ) {
             MdIcon(MdIcon.Colorize, null, tint = if (ed.pickingWb) Lc.selected else Lc.panelTextSoft, size = 22.dp)
@@ -610,7 +611,7 @@ private fun WbList(modes: List<Choice>, current: String?, onDismiss: () -> Unit,
                     Modifier.fillMaxWidth().height(48.dp).selectable(on, role = Role.RadioButton) { onPick(m.id) }.padding(horizontal = 16.dp),
                     contentAlignment = Alignment.CenterStart,
                 ) {
-                    Text(m.label, color = if (on) Lc.primary else Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp, maxLines = 1)
+                    Text(engineText(m.label), color = if (on) Lc.primary else Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp, maxLines = 1)
                 }
             }
         }
@@ -640,14 +641,14 @@ private fun MixPanel(vm: AppViewModel, ed: EditorState) {
     val band = bandIds.getOrElse(ed.mixerBand) { "red" }
     val on = ed.targeting in listOf("hue", "sat", "lum")
     val rows = if (bw) {
-        listOf(SliderRow("bw.$band", "Luminance"))
+        listOf(SliderRow("bw.$band", tr(R.string.luminance)))
     } else {
-        listOf(SliderRow("mixer.$band.hue", "Hue"), SliderRow("mixer.$band.sat", "Saturation"), SliderRow("mixer.$band.lum", "Luminance"))
+        listOf(SliderRow("mixer.$band.hue", tr(R.string.hue)), SliderRow("mixer.$band.sat", tr(R.string.saturation)), SliderRow("mixer.$band.lum", tr(R.string.luminance)))
     }
     PanelList(vm, ed, rows, bottom = 16.dp) {
         item(key = "header") {
             Row(Modifier.fillMaxWidth().hiddenWhileDragging().padding(top = 10.dp, end = 16.dp).height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!sideways) Text(if (bw) "B&W Mix" else "Color Mix", color = Lc.panelText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(start = 26.dp))
+                if (!sideways) Text(if (bw) tr(R.string.b_and_w_mix) else tr(R.string.color_mix), color = Lc.panelText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(start = 26.dp))
                 Spacer(Modifier.weight(1f))
                 if (!bw) {
                     TargetButton(on) { vm.setTargeting(if (on) null else "sat") }
@@ -671,7 +672,7 @@ private fun MixPanel(vm: AppViewModel, ed: EditorState) {
             }
         }
         if (on) {
-            item(key = "target") { Choices(listOf("hue" to "Hue", "sat" to "Saturation", "lum" to "Luminance"), ed.targeting) { vm.setTargeting(it) } }
+            item(key = "target") { Choices(listOf("hue" to tr(R.string.hue), "sat" to tr(R.string.saturation), "lum" to tr(R.string.luminance)), ed.targeting) { vm.setTargeting(it) } }
         }
     }
 }
@@ -705,7 +706,7 @@ private fun MixDot(color: Color, name: String, selected: Boolean, modifier: Modi
 // ------------------------------------------------------------------ Grading
 
 /** Colour grading's ranges, as the reference's row: shadows, midtones, highlights, then (set apart) global. */
-private val gradingRanges = listOf("shadows" to "Shadows", "midtones" to "Midtones", "highlights" to "Highlights", "global" to "Global")
+private val gradingRanges get() = listOf("shadows" to tr(R.string.shadows), "midtones" to tr(R.string.midtones), "highlights" to tr(R.string.highlights), "global" to tr(R.string.global))
 
 /**
  * Color › Grading, as the reference's: its name (upright) and Done; the ranges as icons; the open
@@ -717,7 +718,7 @@ private val gradingRanges = listOf("shadows" to "Shadows", "midtones" to "Midton
 private fun GradingPanel(vm: AppViewModel, ed: EditorState) {
     val sideways = LocalSheetLimit.current == null
     val range = ed.gradingRange
-    val name = gradingRanges.firstOrNull { it.first == range }?.second ?: "Midtones"
+    val name = gradingRanges.firstOrNull { it.first == range }?.second ?: tr(R.string.midtones)
     var open by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf<Triple<Double, Double, Double>?>(null) }
@@ -725,16 +726,16 @@ private fun GradingPanel(vm: AppViewModel, ed: EditorState) {
     val sat = ed.value("grading.$range.sat")
     val rows = buildList<PanelRow> {
         if (open) {
-            add(SliderRow("grading.$range.hue", "Hue"))
-            add(SliderRow("grading.$range.sat", "Saturation"))
+            add(SliderRow("grading.$range.hue", tr(R.string.hue)))
+            add(SliderRow("grading.$range.sat", tr(R.string.saturation)))
         }
-        add(SliderRow("grading.$range.lum", "Luminance"))
+        add(SliderRow("grading.$range.lum", tr(R.string.luminance)))
     }
     val overall = listOf(SliderRow("grading.blending"), SliderRow("grading.balance"))
     LazyColumn(Modifier.sheetList(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "header") {
             Row(Modifier.fillMaxWidth().hiddenWhileDragging().padding(top = 10.dp, end = 16.dp).height(36.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!sideways) Text("Color Grading", color = Lc.panelText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
+                if (!sideways) Text(tr(R.string.color_grading), color = Lc.panelText, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.padding(start = 16.dp))
                 Spacer(Modifier.weight(1f))
                 DoneButton { ed.sub = null }
             }
@@ -761,20 +762,20 @@ private fun GradingPanel(vm: AppViewModel, ed: EditorState) {
                             MdIcon(MdIcon.MoreHoriz, null, tint = Lc.panelTextSoft, size = 24.dp, modifier = Modifier.offset(y = (-3).dp))
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Lc.menu) {
-                            MenuItem("Reset") {
+                            MenuItem(tr(R.string.reset)) {
                                 menu = false
                                 listOf("hue", "sat", "lum").mapNotNull { ed.control("grading.$range.$it") }.forEach { vm.resetControl(it) }
                             }
-                            MenuItem("Reset All") {
+                            MenuItem(tr(R.string.reset_all)) {
                                 menu = false
                                 vm.resetSectionNamed("grading")
                             }
-                            MenuItem("Copy") {
+                            MenuItem(tr(R.string.copy)) {
                                 menu = false
                                 copied = Triple(hue, sat, ed.value("grading.$range.lum"))
                             }
                             copied?.let { (h, s, l) ->
-                                MenuItem("Paste") {
+                                MenuItem(tr(R.string.paste)) {
                                     menu = false
                                     vm.dragWheel(range, h, s)
                                     vm.endWheel()
@@ -790,7 +791,7 @@ private fun GradingPanel(vm: AppViewModel, ed: EditorState) {
                     val turn by animateFloatAsState(if (open) -90f else 0f, tween(200), label = "chevron")
                     Box(
                         Modifier.padding(end = 8.dp).size(40.dp, 33.dp).toggleable(open, role = Role.Switch) { open = it }
-                            .semantics { contentDescription = "Hue and saturation sliders" },
+                            .semantics { contentDescription = tr(R.string.hue_and_saturation_sliders) },
                         contentAlignment = Alignment.TopCenter,
                     ) {
                         LcIcon(LcIcon.ChevronLeft, null, tint = Lc.panelTextSoft, size = 22.dp, weight = 1.4f, modifier = Modifier.rotate(turn))
@@ -798,9 +799,9 @@ private fun GradingPanel(vm: AppViewModel, ed: EditorState) {
                 }
                 if (!open) {
                     Row(Modifier.padding(start = 16.dp, top = 1.5.dp, bottom = 16.dp).height(18.5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Hue", color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp)
+                        Text(tr(R.string.hue), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp)
                         Text(hue.toInt().toString(), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp, end = 10.dp))
-                        Text("Sat", color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp)
+                        Text(tr(R.string.sat), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp)
                         Text(sat.toInt().toString(), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
                     }
                 } else {
@@ -894,11 +895,11 @@ private fun EffectsPanel(vm: AppViewModel, ed: EditorState) {
     when (ed.effectsTab) {
         "vignette" -> {
             val on = { e: EditorState -> e.value("vignette.amount") != 0.0 }
-            PanelList(vm, ed, listOf(SliderRow("vignette.amount", "Amount")) + listOf("vignette.midpoint", "vignette.feather", "vignette.roundness", "vignette.highlights").map { SliderRow(it, shown = on) })
+            PanelList(vm, ed, listOf(SliderRow("vignette.amount", tr(R.string.amount))) + listOf("vignette.midpoint", "vignette.feather", "vignette.roundness", "vignette.highlights").map { SliderRow(it, shown = on) })
         }
         "grain" -> {
             val on = { e: EditorState -> e.value("grain.amount") != 0.0 }
-            PanelList(vm, ed, listOf(SliderRow("grain.amount", "Amount")) + listOf("grain.size", "grain.roughness").map { SliderRow(it, shown = on) })
+            PanelList(vm, ed, listOf(SliderRow("grain.amount", tr(R.string.amount))) + listOf("grain.size", "grain.roughness").map { SliderRow(it, shown = on) })
         }
         else -> PanelList(vm, ed, listOf("effects.texture", "effects.clarity", "effects.dehaze").map { SliderRow(it) })
     }
@@ -909,7 +910,7 @@ private fun DetailPanel(vm: AppViewModel, ed: EditorState) {
     // each tab's amount first; its details once the amount is set
     fun tab(amount: String, details: List<String>): List<PanelRow> {
         val set = { e: EditorState -> e.value(amount) > 0.0 }
-        return listOf(SliderRow(amount, "Amount")) + details.map { SliderRow(it, shown = set) }
+        return listOf(SliderRow(amount, tr(R.string.amount))) + details.map { SliderRow(it, shown = set) }
     }
     val rows = when (ed.detailTab) {
         "noise" -> tab("detail.nrLuminance", listOf("detail.nrDetail", "detail.nrContrast"))
@@ -929,12 +930,12 @@ private fun OpticsPanel(vm: AppViewModel, ed: EditorState) {
     val st = ed.state
     val lens = st?.lensCorrections == true
     val hasLens = st?.hasLensProfile == true
-    val rows = if (lens && hasLens) listOf(SliderRow("optics.profileDistortion", "Distortion"), SliderRow("optics.profileVignetting", "Vignetting")) else emptyList()
+    val rows = if (lens && hasLens) listOf(SliderRow("optics.profileDistortion", tr(R.string.distortion)), SliderRow("optics.profileVignetting", tr(R.string.vignetting))) else emptyList()
     PanelList(vm, ed, rows, top = 4.dp, bottom = 20.dp) {
         item(key = "switches") {
             Column(Modifier.hiddenWhileDragging()) {
-                SwitchRow("Remove Chromatic Aberration", st?.removeCa == true) { vm.setOptics("remove_ca", it, "Remove CA") }
-                SwitchRow("Enable Lens Corrections", lens) { vm.setOptics("lens_profile", it, "Lens Corrections") }
+                SwitchRow(tr(R.string.remove_chromatic_aberration), st?.removeCa == true) { vm.setOptics("remove_ca", it, "Remove CA") }
+                SwitchRow(tr(R.string.enable_lens_corrections), lens) { vm.setOptics("lens_profile", it, "Lens Corrections") }
             }
         }
     }
@@ -943,13 +944,13 @@ private fun OpticsPanel(vm: AppViewModel, ed: EditorState) {
 // ------------------------------------------------------------------ Develop (raws)
 
 /** Develop's tabs, as the desktop's raw development groups them. */
-private val developTabs = listOf(
-    "wb" to "White balance",
-    "tone" to "Tone",
-    "profile" to "Profile",
-    "detail" to "Detail",
-    "lens" to "Lens",
-    "calibration" to "Calibration",
+private val developTabs get() = listOf(
+    "wb" to tr(R.string.white_balance_2),
+    "tone" to tr(R.string.tone),
+    "profile" to tr(R.string.profile),
+    "detail" to tr(R.string.detail),
+    "lens" to tr(R.string.lens),
+    "calibration" to tr(R.string.calibration),
 )
 
 /**
@@ -968,7 +969,7 @@ private fun DevelopPanel(vm: AppViewModel, ed: EditorState) {
         "tone" -> PanelList(vm, ed, lightRows, bottom = 24.dp) {
             item(key = "buttons") {
                 Row(Modifier.fillMaxWidth().hiddenWhileDragging().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.End) {
-                    LcButton("Curve", LcIcon.CurveLine, textColor = Lc.panelText, pad = 10.dp) { vm.openDevelopCurve() }
+                    LcButton(tr(R.string.curve), LcIcon.CurveLine, textColor = Lc.panelText, pad = 10.dp) { vm.openDevelopCurve() }
                 }
             }
         }
@@ -978,16 +979,16 @@ private fun DevelopPanel(vm: AppViewModel, ed: EditorState) {
                     Modifier.fillMaxWidth().hiddenWhileDragging().heightIn(min = 48.dp).padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Profile", color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp)
+                    Text(tr(R.string.profile), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp)
                     Spacer(Modifier.width(12.dp))
-                    Text(st?.profileName.orEmpty(), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
-                    PanelButton("Browse") { vm.selectSection(EditSection.PROFILES) }
+                    Text(engineText(st?.profileName.orEmpty()), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    PanelButton(tr(R.string.browse)) { vm.selectSection(EditSection.PROFILES) }
                 }
             }
             if (ed.info.format.equals("DNG", ignoreCase = true)) {
                 item(key = "localTone") {
                     Column(Modifier.hiddenWhileDragging()) {
-                        SwitchRow("Camera Local Tone", st?.cameraLocalTone == true) { vm.setDevelopFlag("profile", "camera_local_tone", it, "Camera Local Tone") }
+                        SwitchRow(tr(R.string.camera_local_tone), st?.cameraLocalTone == true) { vm.setDevelopFlag("profile", "camera_local_tone", it, "Camera Local Tone") }
                     }
                 }
             }
@@ -996,25 +997,25 @@ private fun DevelopPanel(vm: AppViewModel, ed: EditorState) {
             vm,
             ed,
             listOf(
-                TitleRow("Sharpening"),
-                SliderRow("detail.sharpenAmount", "Amount"),
+                TitleRow(tr(R.string.sharpening)),
+                SliderRow("detail.sharpenAmount", tr(R.string.amount)),
             ) + listOf("detail.sharpenRadius", "detail.sharpenDetail", "detail.sharpenMasking").map { SliderRow(it, shown = set("detail.sharpenAmount")) } +
-                listOf(TitleRow("Noise Reduction"), SliderRow("detail.nrLuminance", "Luminance")) +
+                listOf(TitleRow(tr(R.string.noise_reduction)), SliderRow("detail.nrLuminance", tr(R.string.luminance))) +
                 listOf("detail.nrDetail", "detail.nrContrast").map { SliderRow(it, shown = set("detail.nrLuminance")) } +
-                listOf(SliderRow("detail.nrColor", "Color")) +
+                listOf(SliderRow("detail.nrColor", tr(R.string.color))) +
                 listOf("detail.nrColorDetail", "detail.nrColorSmoothness").map { SliderRow(it, shown = set("detail.nrColor")) },
             top = 4.dp,
         ) {
             item(key = "outliers") {
                 Column(Modifier.hiddenWhileDragging()) {
-                    SwitchRow("Remove Hot Pixels", st?.nrOutliers == true) { vm.setDevelopFlag("detail", "nr_outliers", it, "Remove Hot Pixels") }
+                    SwitchRow(tr(R.string.remove_hot_pixels), st?.nrOutliers == true) { vm.setDevelopFlag("detail", "nr_outliers", it, "Remove Hot Pixels") }
                 }
             }
         }
         "lens" -> {
             val lens = st?.lensCorrections == true
             val profileRows = if (lens && st.hasLensProfile) {
-                listOf(SliderRow("optics.profileDistortion", "Profile Distortion"), SliderRow("optics.profileVignetting", "Profile Vignetting"))
+                listOf(SliderRow("optics.profileDistortion", tr(R.string.profile_distortion)), SliderRow("optics.profileVignetting", tr(R.string.profile_vignetting)))
             } else {
                 emptyList()
             }
@@ -1024,17 +1025,17 @@ private fun DevelopPanel(vm: AppViewModel, ed: EditorState) {
                 vm,
                 ed,
                 profileRows + listOf(
-                    TitleRow("Chromatic Aberration"),
+                    TitleRow(tr(R.string.chromatic_aberration)),
                     SliderRow("optics.caRed"),
                     SliderRow("optics.caBlue"),
-                    TitleRow("Defringe"),
+                    TitleRow(tr(R.string.defringe)),
                     SliderRow("optics.defringePurple"),
                     SliderRow("optics.defringePurpleHueLo", shown = purple),
                     SliderRow("optics.defringePurpleHueHi", shown = purple),
                     SliderRow("optics.defringeGreen"),
                     SliderRow("optics.defringeGreenHueLo", shown = green),
                     SliderRow("optics.defringeGreenHueHi", shown = green),
-                    TitleRow("Manual"),
+                    TitleRow(tr(R.string.manual)),
                     SliderRow("optics.distortion"),
                     SliderRow("optics.vignetting"),
                     SliderRow("optics.vignettingMidpoint", shown = { e -> e.value("optics.vignetting") != 0.0 }),
@@ -1044,8 +1045,8 @@ private fun DevelopPanel(vm: AppViewModel, ed: EditorState) {
             ) {
                 item(key = "switches") {
                     Column(Modifier.hiddenWhileDragging()) {
-                        SwitchRow("Remove Chromatic Aberration", st?.removeCa == true) { vm.setOptics("remove_ca", it, "Remove CA") }
-                        SwitchRow("Enable Lens Corrections", lens) { vm.setOptics("lens_profile", it, "Lens Corrections") }
+                        SwitchRow(tr(R.string.remove_chromatic_aberration), st?.removeCa == true) { vm.setOptics("remove_ca", it, "Remove CA") }
+                        SwitchRow(tr(R.string.enable_lens_corrections), lens) { vm.setOptics("lens_profile", it, "Lens Corrections") }
                     }
                 }
             }
@@ -1054,17 +1055,17 @@ private fun DevelopPanel(vm: AppViewModel, ed: EditorState) {
             vm,
             ed,
             listOf(
-                TitleRow("Shadows"),
-                SliderRow("calibration.shadowsTint", "Tint"),
-                TitleRow("Red Primary"),
-                SliderRow("calibration.redHue", "Hue"),
-                SliderRow("calibration.redSat", "Saturation"),
-                TitleRow("Green Primary"),
-                SliderRow("calibration.greenHue", "Hue"),
-                SliderRow("calibration.greenSat", "Saturation"),
-                TitleRow("Blue Primary"),
-                SliderRow("calibration.blueHue", "Hue"),
-                SliderRow("calibration.blueSat", "Saturation"),
+                TitleRow(tr(R.string.shadows)),
+                SliderRow("calibration.shadowsTint", tr(R.string.tint)),
+                TitleRow(tr(R.string.red_primary)),
+                SliderRow("calibration.redHue", tr(R.string.hue)),
+                SliderRow("calibration.redSat", tr(R.string.saturation)),
+                TitleRow(tr(R.string.green_primary)),
+                SliderRow("calibration.greenHue", tr(R.string.hue)),
+                SliderRow("calibration.greenSat", tr(R.string.saturation)),
+                TitleRow(tr(R.string.blue_primary)),
+                SliderRow("calibration.blueHue", tr(R.string.hue)),
+                SliderRow("calibration.blueSat", tr(R.string.saturation)),
             ),
         )
         // white balance: the mode, the eyedropper, then Temp (Kelvin, a raw's) and Tint
@@ -1112,7 +1113,7 @@ fun LcSwitch(checked: Boolean, modifier: Modifier = Modifier, behind: Color = Lc
 // ------------------------------------------------------------------ Presets
 
 /** A synthetic 0–200 % slider for the strength of the last applied preset. */
-private fun presetAmount(value: Float) = DevelopControl("preset.amount", "Amount", "", "", 0.0, 200.0, 100.0, 1.0, 0u, value.toDouble(), SliderTrack.Plain)
+private fun presetAmount(value: Float) = DevelopControl("preset.amount", tr(R.string.amount), "", "", 0.0, 200.0, 100.0, 1.0, 0u, value.toDouble(), SliderTrack.Plain)
 
 /**
  * Presets, as the reference's: tabs (LightCraft's, yours) over a list of groups (a preview of this
@@ -1130,11 +1131,11 @@ fun PresetsSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
     Column(modifier) {
         val open = group?.let { g -> groups[g]?.let { g to it } }
         if (open == null) {
-            Tabs(listOf("lightcraft" to "LightCraft", "yours" to "Yours"), ed.presetTab, centred = false, textSize = 15.5f) { ed.presetTab = it }
+            Tabs(listOf("lightcraft" to "LightCraft", "yours" to tr(R.string.yours)), ed.presetTab, centred = false, textSize = 15.5f) { ed.presetTab = it }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Lc.panelButtonBorder))
             if (shown.isEmpty()) {
                 Text(
-                    if (ed.presetTab == "yours") "No presets yet" else "No presets",
+                    if (ed.presetTab == "yours") tr(R.string.no_presets_yet) else tr(R.string.no_presets),
                     color = Lc.panelTextDim,
                     fontFamily = Inter,
                     fontSize = 14.sp,
@@ -1149,10 +1150,10 @@ fun PresetsSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
         } else {
             val (name, presets) = open
             Row(Modifier.fillMaxWidth().height(59.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp, 59.dp).clickable(role = Role.Button) { group = null }.semantics { contentDescription = "Back" }, contentAlignment = Alignment.Center) {
+                Box(Modifier.size(48.dp, 59.dp).clickable(role = Role.Button) { group = null }.semantics { contentDescription = tr(R.string.back) }, contentAlignment = Alignment.Center) {
                     LcIcon(LcIcon.Back, null, tint = Lc.panelText, size = 22.dp, weight = 1.2f)
                 }
-                Text(name, color = Lc.panelText, fontFamily = Inter, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 16.dp))
+                Text(engineText(name), color = Lc.panelText, fontFamily = Inter, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 16.dp))
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Lc.panelButtonBorder))
             ed.lastPreset?.takeIf { p -> presets.any { it.id == p.id } }?.let { p ->
@@ -1164,7 +1165,7 @@ fun PresetsSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                         amount = 100f
                         vm.setPresetAmount(100f)
                     },
-                    label = "${p.name} amount",
+                    label = tr(R.string.preset_amount_label, engineText(p.name)),
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
@@ -1204,7 +1205,7 @@ private fun PresetGroupRow(vm: AppViewModel, ed: EditorState, name: String, pres
                 look?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             }
         }
-        Text(name, color = Lc.panelTextDim, fontFamily = Inter, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 16.dp, end = 8.dp))
+        Text(engineText(name), color = Lc.panelTextDim, fontFamily = Inter, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 16.dp, end = 8.dp))
         Text(presets.size.toString(), color = Lc.panelTextDim, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         LcIcon(LcIcon.ChevronRight, null, tint = Lc.chevron, size = 24.dp, weight = 1.3f, modifier = Modifier.padding(start = 10.dp))
     }
@@ -1225,7 +1226,7 @@ private fun PresetFilmTile(vm: AppViewModel, ed: EditorState, p: PresetInfo) {
             look?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         }
         Text(
-            p.name,
+            engineText(p.name),
             color = if (selected) Lc.panelText else Lc.panelTextDim,
             fontFamily = Inter,
             fontSize = 14.sp,
@@ -1254,7 +1255,7 @@ private fun PresetTile(vm: AppViewModel, ed: EditorState, p: PresetInfo) {
     ) {
         look?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
         Text(
-            p.name,
+            engineText(p.name),
             color = Color.White,
             fontFamily = Inter,
             fontSize = 16.sp,
@@ -1308,7 +1309,7 @@ fun ProfilesSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                 .padding(end = 3.dp)
                 .size(48.dp, 30.dp)
                 .clickable(role = Role.Button) { ed.profileSheet = "options" }
-                .semantics { contentDescription = "More profile options" },
+                .semantics { contentDescription = tr(R.string.more_profile_options) },
             contentAlignment = Alignment.Center,
         ) {
             MdIcon(MdIcon.MoreVert, null, tint = profileMore, size = 24.dp)
@@ -1318,7 +1319,7 @@ fun ProfilesSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
         if (sideways) {
             // the mode's name stands here sideways, its bar a strip without one
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp).height(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Profiles", color = Lc.panelText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text(tr(R.string.profiles), color = Lc.panelText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
                 more()
             }
         }
@@ -1328,7 +1329,7 @@ fun ProfilesSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                     Modifier.clip(RoundedCornerShape(4.dp)).clickable(role = Role.DropdownList) { menu = true }.padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(group.ifEmpty { "Profiles" }, color = Lc.panelText, fontFamily = Inter, fontSize = 16.sp)
+                    Text(engineText(group.ifEmpty { tr(R.string.profiles) }), color = Lc.panelText, fontFamily = Inter, fontSize = 16.sp)
                     LcIcon(LcIcon.ChevronDown, null, tint = Lc.panelText, size = 20.dp, weight = 1.3f, modifier = Modifier.padding(start = 4.dp))
                 }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = Lc.menu) {
@@ -1447,7 +1448,7 @@ private fun ProfileTile(vm: AppViewModel, ed: EditorState, p: ProfileEntry, sele
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(22.dp).background(if (selected) Lc.primaryBlue else Color.Black.copy(alpha = 0.55f)),
             contentAlignment = Alignment.CenterStart,
         ) {
-            Text(p.name, color = Color.White, fontFamily = Inter, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(engineText(p.name), color = Color.White, fontFamily = Inter, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
         }
         if (selected) {
             Box(
@@ -1455,7 +1456,7 @@ private fun ProfileTile(vm: AppViewModel, ed: EditorState, p: ProfileEntry, sele
                     .align(Alignment.TopEnd)
                     .size(48.dp)
                     .toggleable(favorite, role = Role.Checkbox) { vm.toggleFavoriteProfile(p.id) }
-                    .semantics { contentDescription = "Favorite" },
+                    .semantics { contentDescription = tr(R.string.favorite) },
                 contentAlignment = Alignment.TopEnd,
             ) {
                 Box(
@@ -1482,7 +1483,7 @@ private fun ProfileTile(vm: AppViewModel, ed: EditorState, p: ProfileEntry, sele
 @Composable
 fun ProfileOptionsSheet(vm: AppViewModel, onManage: () -> Unit, onImport: () -> Unit, onDismiss: () -> Unit) {
     LcSheet(onDismiss, inset = 12.6.dp) {
-        listOf("all" to "Show All Profiles", "color" to "Show Only Color", "bw" to "Show Only B&W").forEach { (id, label) ->
+        listOf("all" to tr(R.string.show_all_profiles), "color" to tr(R.string.show_only_color), "bw" to tr(R.string.show_only_b_and_w)).forEach { (id, label) ->
             val on = vm.profileFilter == id
             Row(
                 Modifier
@@ -1501,7 +1502,7 @@ fun ProfileOptionsSheet(vm: AppViewModel, onManage: () -> Unit, onImport: () -> 
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Lc.sectionChosen))
-        listOf("Manage Profiles" to onManage, "Import Profiles" to onImport).forEach { (label, action) ->
+        listOf(tr(R.string.manage_profiles) to onManage, tr(R.string.import_profiles) to onImport).forEach { (label, action) ->
             Box(Modifier.fillMaxWidth().height(48.dp).clickable(role = Role.Button, onClick = action).padding(start = 23.dp), contentAlignment = Alignment.CenterStart) {
                 Text(label, color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp)
             }
@@ -1533,9 +1534,9 @@ fun ManageProfilesPage(vm: AppViewModel, onDismiss: () -> Unit) {
     LcOverlay(onDismiss, Alignment.TopCenter) {
         Column(Modifier.fillMaxSize().background(Lc.wbList).windowInsetsPadding(WindowInsets.systemBars)) {
             Row(Modifier.fillMaxWidth().height(56.dp).background(Lc.primary), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(MdIcon.Close, "Cancel", size = 56.dp, tint = Color.White, onClick = onDismiss)
-                Text("Manage Profiles", color = Color.White, fontFamily = Inter, fontSize = 19.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
-                BarButton(MdIcon.Check, "Done", size = 56.dp, tint = Color.White) {
+                BarButton(MdIcon.Close, tr(R.string.cancel), size = 56.dp, tint = Color.White, onClick = onDismiss)
+                Text(tr(R.string.manage_profiles), color = Color.White, fontFamily = Inter, fontSize = 19.sp, modifier = Modifier.padding(start = 16.dp).weight(1f))
+                BarButton(MdIcon.Check, tr(R.string.done_2), size = 56.dp, tint = Color.White) {
                     vm.hideProfileGroups(hidden)
                     onDismiss()
                 }
@@ -1553,7 +1554,7 @@ fun ManageProfilesPage(vm: AppViewModel, onDismiss: () -> Unit) {
                                 .padding(start = 24.dp, end = 20.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(g, color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            Text(engineText(g), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp, modifier = Modifier.weight(1f))
                             Text("${ps.size}", color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp, modifier = Modifier.padding(end = 16.dp))
                             LcSwitch(shown, behind = Lc.wbList)
                         }

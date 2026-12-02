@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.PhotoInfo
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -8,13 +9,24 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /** What the grid shows, picked from the title's menu: one of the library's views, or an album. */
-data class LibraryView(val kind: String, val name: String, val albumId: ULong? = null) {
+data class LibraryView(val kind: String, private val albumName: String = "", val albumId: ULong? = null) {
+    /** Its title: an album's name, a view's in the app's language (read when shown). */
+    val name: String
+        get() = when (kind) {
+            "all" -> tr(R.string.all_photos)
+            "edited" -> tr(R.string.your_edits)
+            "unedited" -> tr(R.string.unedited)
+            "recentlyAdded" -> tr(R.string.recently_added)
+            "deleted" -> tr(R.string.deleted)
+            else -> albumName
+        }
+
     companion object {
-        val ALL = LibraryView("all", "All photos")
-        val EDITED = LibraryView("edited", "Your edits")
-        val UNEDITED = LibraryView("unedited", "Unedited")
-        val RECENT = LibraryView("recentlyAdded", "Recently added")
-        val DELETED = LibraryView("deleted", "Deleted")
+        val ALL = LibraryView("all")
+        val EDITED = LibraryView("edited")
+        val UNEDITED = LibraryView("unedited")
+        val RECENT = LibraryView("recentlyAdded")
+        val DELETED = LibraryView("deleted")
 
         fun album(id: ULong, name: String) = LibraryView("album", name, id)
     }
@@ -48,16 +60,16 @@ data class LibraryFilter(
 }
 
 /** The sort sheet's keys, as the engine names them, with their labels. */
-val sortKeys = listOf(
-    "captureDate" to "Capture date",
-    "importDate" to "Import date",
-    "editDate" to "Modified date",
-    "fileName" to "File name",
-    "rating" to "Star rating",
+val sortKeys get() = listOf(
+    "captureDate" to tr(R.string.capture_date),
+    "importDate" to tr(R.string.import_date),
+    "editDate" to tr(R.string.modified_date),
+    "fileName" to tr(R.string.file_name),
+    "rating" to tr(R.string.star_rating),
 )
 
 /** "Segment by" choices: none, or how much of the date starts a new heading. */
-val segmentUnits = listOf("none" to "None", "year" to "Year", "month" to "Month", "day" to "Day", "hour" to "Hour")
+val segmentUnits get() = listOf("none" to tr(R.string.none), "year" to tr(R.string.year), "month" to tr(R.string.month), "day" to tr(R.string.day), "hour" to tr(R.string.hour))
 
 /** Photos of the grid under one heading ([label] null: no heading, the grid isn't segmented). */
 class Segment(val key: String, val label: String?, val photos: List<PhotoInfo>)
@@ -119,9 +131,9 @@ fun segmentLabel(key: String): String = runCatching {
         13 -> LocalDateTime.parse("$key:00:00").let {
             "${it.toLocalDate().format(dayFormat)}, ${it.format(DateTimeFormatter.ofPattern("h a", Locale.getDefault()))}"
         }
-        else -> "Unknown date"
+        else -> tr(R.string.unknown_date)
     }
-}.getOrDefault("Unknown date")
+}.getOrDefault(tr(R.string.unknown_date))
 
 /** One row of the grid: photos [start] until [end] of a segment, [height] dp tall. */
 data class GridRow(val start: Int, val end: Int, val height: Float)

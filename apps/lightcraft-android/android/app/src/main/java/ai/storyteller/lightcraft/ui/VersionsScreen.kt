@@ -1,5 +1,6 @@
 package ai.storyteller.lightcraft.ui
 
+import ai.storyteller.lightcraft.R
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -80,14 +81,14 @@ fun VersionsPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
         shown?.let { preview = vm.settingsPreview(it.settings, 1600) }
     }
     if (creating) {
-        NameDialog("Create Version", "OK", initial = "Version ${vm.versions.count { !it.auto } + 1}", onDismiss = { creating = false }) { name ->
+        NameDialog(tr(R.string.create_version), tr(R.string.ok), initial = tr(R.string.version_n, "${vm.versions.count { !it.auto } + 1}"), onDismiss = { creating = false }) { name ->
             creating = false
             vm.createVersion(name)
             tab = "named"
         }
     }
     renaming?.let { v ->
-        NameDialog("Rename Version", "Rename", initial = v.name, onDismiss = { renaming = null }) { name ->
+        NameDialog(tr(R.string.rename_version), tr(R.string.rename), initial = v.name, onDismiss = { renaming = null }) { name ->
             renaming = null
             vm.renameVersion(v.index, name)
         }
@@ -95,9 +96,9 @@ fun VersionsPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
     LcOverlay(onDismiss, Alignment.TopCenter) {
         Column(Modifier.fillMaxSize().background(Lc.canvas).windowInsetsPadding(WindowInsets.systemBars)) {
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(MdIcon.Close, "Cancel", size = 56.dp, tint = Color.White, onClick = onDismiss)
-                Text("Versions", color = Color.White, fontFamily = Inter, fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
-                BarButton(MdIcon.Check, "Apply", size = 56.dp, tint = Color.White, enabled = shown != null) {
+                BarButton(MdIcon.Close, tr(R.string.cancel), size = 56.dp, tint = Color.White, onClick = onDismiss)
+                Text(tr(R.string.versions), color = Color.White, fontFamily = Inter, fontSize = 20.sp, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                BarButton(MdIcon.Check, tr(R.string.apply), size = 56.dp, tint = Color.White, enabled = shown != null) {
                     shown?.let { vm.restoreVersion(it.index) }
                     onDismiss()
                 }
@@ -107,7 +108,7 @@ fun VersionsPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
                 // Create Version over the photo's foot, with the version on show
                 Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        shown?.let { "${it.name} · ${versionWhen(it.created)}" } ?: "Current",
+                        shown?.let { "${it.name} · ${versionWhen(it.created)}" } ?: tr(R.string.current),
                         color = Color.White,
                         fontFamily = Inter,
                         fontSize = 15.sp,
@@ -124,23 +125,23 @@ fun VersionsPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Create Version", color = Color.White, fontFamily = Inter, fontSize = 14.sp)
+                        Text(tr(R.string.create_version), color = Color.White, fontFamily = Inter, fontSize = 14.sp)
                     }
                 }
             }
             Column(Modifier.fillMaxWidth().background(Lc.panel)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(150.dp)) { Tabs(listOf("auto" to "Auto", "named" to "Named"), tab, textSize = 15f) { tab = it } }
+                    Box(Modifier.width(150.dp)) { Tabs(listOf("auto" to tr(R.string.auto), "named" to tr(R.string.named)), tab, textSize = 15f) { tab = it } }
                     Spacer(Modifier.weight(1f))
                     Box {
-                        BarButton(MdIcon.MoreVert, "Versions options", size = 48.dp, tint = Lc.panelTextSoft) { menu = true }
+                        BarButton(MdIcon.MoreVert, tr(R.string.versions_options), size = 48.dp, tint = Lc.panelTextSoft) { menu = true }
                         LcMenu(expanded = menu, onDismiss = { menu = false }) {
-                            Text("DELETE", color = versionText, fontFamily = Inter, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
-                            LcMenuItem(LcIcon.Trash, "All Named Versions", enabled = vm.versions.any { !it.auto }) {
+                            Text(tr(R.string.delete), color = versionText, fontFamily = Inter, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                            LcMenuItem(LcIcon.Trash, tr(R.string.all_named_versions), enabled = vm.versions.any { !it.auto }) {
                                 menu = false
                                 vm.deleteVersions(auto = false)
                             }
-                            LcMenuItem(LcIcon.Trash, "All Autosaves", enabled = vm.versions.any { it.auto }) {
+                            LcMenuItem(LcIcon.Trash, tr(R.string.all_autosaves), enabled = vm.versions.any { it.auto }) {
                                 menu = false
                                 vm.deleteVersions(auto = true)
                             }
@@ -151,7 +152,7 @@ fun VersionsPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
                 if (list.isEmpty()) {
                     Box(Modifier.fillMaxWidth().height(170.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            if (tab == "auto") "Versions are saved here as you move to another photo." else "No named versions yet. Create one to come back to this look.",
+                            if (tab == "auto") tr(R.string.versions_are_saved_here_as_you_move_to_another_p) else tr(R.string.no_named_versions_yet_create_one_to_come_back_to),
                             color = versionText,
                             fontFamily = Inter,
                             fontSize = 14.sp,
@@ -183,15 +184,15 @@ fun VersionsPage(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
                                     Text(versionWhen(v.created), color = versionText, fontFamily = Inter, fontSize = 12.sp, maxLines = 1)
                                 }
                                 LcMenu(expanded = options == v, onDismiss = { options = null }) {
-                                    LcMenuItem(LcIcon.Pencil, "Rename") {
+                                    LcMenuItem(LcIcon.Pencil, tr(R.string.rename)) {
                                         options = null
                                         renaming = v
                                     }
-                                    LcMenuItem(LcIcon.Versions, "Update with Current Settings") {
+                                    LcMenuItem(LcIcon.Versions, tr(R.string.update_with_current_settings)) {
                                         options = null
                                         vm.updateVersion(v.index)
                                     }
-                                    LcMenuItem(LcIcon.Trash, "Delete") {
+                                    LcMenuItem(LcIcon.Trash, tr(R.string.delete_2)) {
                                         options = null
                                         if (shown == v) shown = null
                                         vm.deleteVersion(v.index)
