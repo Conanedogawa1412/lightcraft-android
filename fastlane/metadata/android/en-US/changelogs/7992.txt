@@ -1,0 +1,5 @@
+* French: the whole app, following the phone's language (or the app's own on Android 13 and later)
+* Develop panel for raw photos: white balance, tone, profile, detail, lens and calibration in one place
+* Smoother live preview while a slider moves
+* RAW badge on the Gallery's raw photos
+* Shorter information messages (2 seconds)
