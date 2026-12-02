@@ -431,7 +431,7 @@ private fun sheetCap(ed: EditorState): Dp = when {
     ed.tool == MainTool.PRESETS -> 306.dp
     ed.tool == MainTool.EDIT && ed.sub == "grading" -> 435.dp
     ed.tool == MainTool.EDIT && (ed.sub == "curve" || ed.sub == "mix") -> 300.dp
-    ed.tool == MainTool.EDIT && (ed.section == EditSection.EFFECTS || ed.section == EditSection.DETAIL) -> 229.dp
+    ed.tool == MainTool.EDIT && (ed.section == EditSection.EFFECTS || ed.section == EditSection.DETAIL || ed.section == EditSection.DEVELOP) -> 229.dp
     else -> SheetPeek
 }
 
@@ -581,7 +581,7 @@ private fun SideArea(vm: AppViewModel, ed: EditorState) {
             // as the reference's: the column scrolls just enough to show the open section
             val sections = rememberLazyListState()
             LaunchedEffect(ed.section) {
-                val i = EditSection.entries.indexOf(ed.section ?: return@LaunchedEffect)
+                val i = editSections(ed).indexOf(ed.section ?: return@LaunchedEffect)
                 val info = sections.layoutInfo
                 val item = info.visibleItemsInfo.firstOrNull { it.index == i }
                 when {
@@ -591,7 +591,7 @@ private fun SideArea(vm: AppViewModel, ed: EditorState) {
                 }
             }
             LazyColumn(Modifier.padding(start = 2.dp).width(53.5.dp).fillMaxHeight(), state = sections) {
-                items(EditSection.entries, key = { it.name }) { s ->
+                items(editSections(ed), key = { it.name }) { s ->
                     if (s == EditSection.AUTO) {
                         Column {
                             SectionButton(vm, ed, s, Modifier.size(width = 53.5.dp, height = 68.1.dp), column = true)
@@ -1133,7 +1133,7 @@ private fun SectionRow(vm: AppViewModel, ed: EditorState) {
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        items(EditSection.entries, key = { it.name }) { s ->
+        items(editSections(ed), key = { it.name }) { s ->
             Row(Modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
                 SectionButton(vm, ed, s, Modifier.widthIn(min = 53.5.dp).fillMaxHeight())
                 if (s == EditSection.AUTO) ToolDivider(column = false)

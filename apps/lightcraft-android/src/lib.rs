@@ -406,6 +406,12 @@ pub struct DevelopState {
     pub upright: String,
     /// Constrain crop: the crop shrinks to keep corners left empty by the geometry out of it.
     pub constrain_crop: bool,
+    /// Raws: single outlier photosites (hot pixels, noise spikes) are replaced before demosaicing
+    /// (`detail.nr_outliers`).
+    pub nr_outliers: bool,
+    /// Raws: the file's own local tone mapping is rendered, as the camera does (DNG
+    /// `ProfileGainTableMap`, Apple ProRAW; `profile.camera_local_tone`).
+    pub camera_local_tone: bool,
 }
 
 /// What an import did.
@@ -626,6 +632,8 @@ impl MobileSession {
             preview_only: p.preview_only.clone(),
             upright: enum_id(d.geometry.upright),
             constrain_crop: d.geometry.constrain_crop,
+            nr_outliers: d.detail.nr_outliers,
+            camera_local_tone: d.profile.camera_local_tone,
         })
     }
 

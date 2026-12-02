@@ -88,6 +88,8 @@ enum class QuickAction(val label: String, val icon: Glyph, val width: Float = 53
 /** Edit's sections, the row above the tools when Edit is open. */
 enum class EditSection(val label: String, val icon: Glyph, val sections: List<String>) {
     AUTO("Auto", LcIcon.SectionAuto, emptyList()),
+    /** Raws only: the desktop's raw development in one panel (white balance, tone, profile, detail, lens, calibration). */
+    DEVELOP("Develop", LcIcon.Camera, listOf("light", "profile", "detail", "optics", "calibration")),
     LIGHT("Light", MdIcon.LightMode, listOf("light", "curve")),
     COLOR("Color", MdIcon.Thermostat, listOf("color", "mixer", "bwMix", "grading")),
     EFFECTS("Effects", LcIcon.SectionEffects, listOf("effects", "vignette", "grain")),
@@ -95,6 +97,10 @@ enum class EditSection(val label: String, val icon: Glyph, val sections: List<St
     OPTICS("Optics", LcIcon.SectionOptics, listOf("optics")),
     PROFILES("Profiles", MdIcon.AutoAwesomeMotion, listOf("profile")),
 }
+
+/** Edit's sections for [ed]'s photo: Develop only for a raw. */
+fun editSections(ed: EditorState): List<EditSection> =
+    EditSection.entries.filter { it != EditSection.DEVELOP || ed.info.raw }
 
 /** A photo opened from the phone's gallery: which, and whether this visit added its copy to the library. */
 class DeviceOrigin(val photo: DevicePhoto, val added: Boolean)
@@ -133,6 +139,9 @@ class EditorState(val photoId: ULong, info: PhotoInfo, val device: DeviceOrigin?
     var curve by mutableStateOf<ToneCurveInfo?>(null)
     var liveCurve by mutableStateOf<List<Pair<Double, Double>>?>(null)
     var effectsTab by mutableStateOf("effects")
+
+    /** Develop's open tab (raws): `wb`, `tone`, `profile`, `detail`, `lens` or `calibration`. */
+    var developTab by mutableStateOf("wb")
 
     /** The white balance selector is armed: the next tap on the photo picks a neutral spot. */
     var pickingWb by mutableStateOf(false)
@@ -1814,8 +1823,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (it.photoId != p.id) viewModelScope.launch { discardUntouched(it) }
             ed.viewport = it.viewport
             ed.tool = it.tool.takeIf { t -> t != MainTool.CROP }
-            ed.section = it.section.takeIf { s -> s != EditSection.PROFILES }
+            ed.section = it.section.takeIf { s -> s != EditSection.PROFILES && (s != EditSection.DEVELOP || p.raw) }
             ed.effectsTab = it.effectsTab
+            ed.developTab = it.developTab
             ed.detailTab = it.detailTab
             ed.presetTab = it.presetTab
             ed.cropTab = it.cropTab
@@ -3402,6 +3412,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** An Optics switch: `remove_ca` or `lens_profile`. */
     fun setOptics(key: String, on: Boolean, label: String) = edit {
         it.execute("develop.merge", JSONObject().put("settings", JSONObject().put("optics", JSONObject().put(key, on))).put("label", label).toString())
+    }
+
+    /**
+     * A raw switch of the Develop panel: [key] of settings group [group] (`detail.nr_outliers`,
+     * `profile.camera_local_tone`), one undo step named [label].
+     */
+    fun setDevelopFlag(group: String, key: String, on: Boolean, label: String) = edit {
+        it.execute("develop.merge", JSONObject().put("settings", JSONObject().put(group, JSONObject().put(key, on))).put("label", label).toString())
+    }
+
+    /** Develop's Curve button: Light's curve, over the photo. */
+    fun openDevelopCurve() {
+        val ed = editor ?: return
+        ed.section = EditSection.LIGHT
+        openCurve()
     }
 
     fun setProfile(profile: String) = edit { it.execute("develop.profile", JSONObject().put("id", profile).toString()) }

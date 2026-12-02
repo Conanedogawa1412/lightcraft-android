@@ -271,6 +271,14 @@ fn presets_profiles_and_the_panel_state() {
     s.execute("develop.treatment".into(), r#"{"bw": false}"#.into()).unwrap();
     let st = s.develop_state().unwrap();
     assert_eq!((st.profile.as_str(), st.profile_name.as_str(), st.black_and_white), ("lc.vivid", "Vivid", false));
+    // the Develop panel's raw switches read back from the settings
+    s.execute(
+        "develop.merge".into(),
+        r#"{"settings": {"detail": {"nr_outliers": true}, "profile": {"camera_local_tone": true}}}"#.into(),
+    )
+    .unwrap();
+    let st = s.develop_state().unwrap();
+    assert!(st.nr_outliers && st.camera_local_tone);
     assert!(s.open_photo(u64::MAX).is_err(), "an unknown photo is an error");
     s.execute("library.select".into(), r#"{"ids": []}"#.into()).unwrap();
     assert!(s.develop_state().is_none(), "nothing is being edited");

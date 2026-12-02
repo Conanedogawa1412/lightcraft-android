@@ -146,7 +146,7 @@ fun sidewaysPanelWidth(ed: EditorState): Dp = when (ed.tool) {
         ed.sub != null -> 320.dp
         // Profiles, a mode: its strip of Cancel and Apply included
         ed.section == EditSection.PROFILES -> 305.dp
-        ed.section == EditSection.LIGHT || ed.section == EditSection.OPTICS -> 320.dp
+        ed.section == EditSection.LIGHT || ed.section == EditSection.OPTICS || ed.section == EditSection.DEVELOP -> 320.dp
         ed.section == EditSection.EFFECTS -> 247.dp
         ed.section == EditSection.DETAIL -> 292.dp
         else -> 224.dp
@@ -192,6 +192,10 @@ fun SectionSheet(vm: AppViewModel, ed: EditorState, section: EditSection, modifi
                 DetailPanel(vm, ed)
             }
             EditSection.OPTICS -> OpticsPanel(vm, ed)
+            EditSection.DEVELOP -> {
+                Tabs(developTabs, ed.developTab) { ed.developTab = it }
+                DevelopPanel(vm, ed)
+            }
             EditSection.AUTO, EditSection.PROFILES -> {}
         }
     }
@@ -932,6 +936,141 @@ private fun OpticsPanel(vm: AppViewModel, ed: EditorState) {
                 SwitchRow("Remove Chromatic Aberration", st?.removeCa == true) { vm.setOptics("remove_ca", it, "Remove CA") }
                 SwitchRow("Enable Lens Corrections", lens) { vm.setOptics("lens_profile", it, "Lens Corrections") }
             }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Develop (raws)
+
+/** Develop's tabs, as the desktop's raw development groups them. */
+private val developTabs = listOf(
+    "wb" to "White balance",
+    "tone" to "Tone",
+    "profile" to "Profile",
+    "detail" to "Detail",
+    "lens" to "Lens",
+    "calibration" to "Calibration",
+)
+
+/**
+ * Develop, for raws only: every raw development setting the engine has, in one place, as the
+ * desktop's Develop module lists them. White balance (mode, eyedropper, Kelvin temperature, tint);
+ * tone (exposure, contrast, highlights for highlight recovery, shadows, whites, blacks; the curve);
+ * the camera profile and its amount, and the raw's own local tone map (DNG); sharpening, noise
+ * reduction and hot pixel removal; lens corrections, chromatic aberration and defringing; camera
+ * calibration. A detail slider shows once its amount is set, as elsewhere.
+ */
+@Composable
+private fun DevelopPanel(vm: AppViewModel, ed: EditorState) {
+    val st = ed.state
+    val set = { amount: String -> { e: EditorState -> e.value(amount) > 0.0 } }
+    when (ed.developTab) {
+        "tone" -> PanelList(vm, ed, lightRows, bottom = 24.dp) {
+            item(key = "buttons") {
+                Row(Modifier.fillMaxWidth().hiddenWhileDragging().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp), horizontalArrangement = Arrangement.End) {
+                    LcButton("Curve", LcIcon.CurveLine, textColor = Lc.panelText, pad = 10.dp) { vm.openDevelopCurve() }
+                }
+            }
+        }
+        "profile" -> PanelList(vm, ed, listOf(SliderRow("profile.amount")), top = 4.dp, bottom = 20.dp) {
+            item(key = "profile") {
+                Row(
+                    Modifier.fillMaxWidth().hiddenWhileDragging().heightIn(min = 48.dp).padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Profile", color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp)
+                    Spacer(Modifier.width(12.dp))
+                    Text(st?.profileName.orEmpty(), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    PanelButton("Browse") { vm.selectSection(EditSection.PROFILES) }
+                }
+            }
+            if (ed.info.format.equals("DNG", ignoreCase = true)) {
+                item(key = "localTone") {
+                    Column(Modifier.hiddenWhileDragging()) {
+                        SwitchRow("Camera Local Tone", st?.cameraLocalTone == true) { vm.setDevelopFlag("profile", "camera_local_tone", it, "Camera Local Tone") }
+                    }
+                }
+            }
+        }
+        "detail" -> PanelList(
+            vm,
+            ed,
+            listOf(
+                TitleRow("Sharpening"),
+                SliderRow("detail.sharpenAmount", "Amount"),
+            ) + listOf("detail.sharpenRadius", "detail.sharpenDetail", "detail.sharpenMasking").map { SliderRow(it, shown = set("detail.sharpenAmount")) } +
+                listOf(TitleRow("Noise Reduction"), SliderRow("detail.nrLuminance", "Luminance")) +
+                listOf("detail.nrDetail", "detail.nrContrast").map { SliderRow(it, shown = set("detail.nrLuminance")) } +
+                listOf(SliderRow("detail.nrColor", "Color")) +
+                listOf("detail.nrColorDetail", "detail.nrColorSmoothness").map { SliderRow(it, shown = set("detail.nrColor")) },
+            top = 4.dp,
+        ) {
+            item(key = "outliers") {
+                Column(Modifier.hiddenWhileDragging()) {
+                    SwitchRow("Remove Hot Pixels", st?.nrOutliers == true) { vm.setDevelopFlag("detail", "nr_outliers", it, "Remove Hot Pixels") }
+                }
+            }
+        }
+        "lens" -> {
+            val lens = st?.lensCorrections == true
+            val profileRows = if (lens && st.hasLensProfile) {
+                listOf(SliderRow("optics.profileDistortion", "Profile Distortion"), SliderRow("optics.profileVignetting", "Profile Vignetting"))
+            } else {
+                emptyList()
+            }
+            val purple = set("optics.defringePurple")
+            val green = set("optics.defringeGreen")
+            PanelList(
+                vm,
+                ed,
+                profileRows + listOf(
+                    TitleRow("Chromatic Aberration"),
+                    SliderRow("optics.caRed"),
+                    SliderRow("optics.caBlue"),
+                    TitleRow("Defringe"),
+                    SliderRow("optics.defringePurple"),
+                    SliderRow("optics.defringePurpleHueLo", shown = purple),
+                    SliderRow("optics.defringePurpleHueHi", shown = purple),
+                    SliderRow("optics.defringeGreen"),
+                    SliderRow("optics.defringeGreenHueLo", shown = green),
+                    SliderRow("optics.defringeGreenHueHi", shown = green),
+                    TitleRow("Manual"),
+                    SliderRow("optics.distortion"),
+                    SliderRow("optics.vignetting"),
+                    SliderRow("optics.vignettingMidpoint", shown = { e -> e.value("optics.vignetting") != 0.0 }),
+                ),
+                top = 4.dp,
+                bottom = 20.dp,
+            ) {
+                item(key = "switches") {
+                    Column(Modifier.hiddenWhileDragging()) {
+                        SwitchRow("Remove Chromatic Aberration", st?.removeCa == true) { vm.setOptics("remove_ca", it, "Remove CA") }
+                        SwitchRow("Enable Lens Corrections", lens) { vm.setOptics("lens_profile", it, "Lens Corrections") }
+                    }
+                }
+            }
+        }
+        "calibration" -> PanelList(
+            vm,
+            ed,
+            listOf(
+                TitleRow("Shadows"),
+                SliderRow("calibration.shadowsTint", "Tint"),
+                TitleRow("Red Primary"),
+                SliderRow("calibration.redHue", "Hue"),
+                SliderRow("calibration.redSat", "Saturation"),
+                TitleRow("Green Primary"),
+                SliderRow("calibration.greenHue", "Hue"),
+                SliderRow("calibration.greenSat", "Saturation"),
+                TitleRow("Blue Primary"),
+                SliderRow("calibration.blueHue", "Hue"),
+                SliderRow("calibration.blueSat", "Saturation"),
+            ),
+        )
+        // white balance: the mode, the eyedropper, then Temp (Kelvin, a raw's) and Tint
+        // (a raw shown only from its embedded preview has the relative Temp of a rendered file)
+        else -> PanelList(vm, ed, listOf(SliderRow(if (ed.control("wb.temp") != null) "wb.temp" else "wb.tempRel"), SliderRow("wb.tint")), bottom = 24.dp) {
+            item(key = "wb") { WhiteBalanceRow(vm, ed, LocalSheetLimit.current == null) }
         }
     }
 }
