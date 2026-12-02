@@ -1,0 +1,3 @@
+* French: shorter names on the editor's tools (Auto, Préréglages, Recadrer, Réglages, Masques, Effacer), no longer overlapping
+* Tool bars share their width evenly and scroll when they don't fit; a long name shrinks or ends in "…" instead of spilling over
+* Same for the Color panel's buttons, the white balance row, slider names and the Remove tool
