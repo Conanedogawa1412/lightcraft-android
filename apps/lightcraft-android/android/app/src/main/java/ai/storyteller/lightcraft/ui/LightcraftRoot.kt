@@ -10,6 +10,16 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * How long a plain message (no action) stays: 2 s. Material's Short is 4 s, and longer still with
+ * an accessibility service on; a message such as "Auto settings applied" only confirms a tap.
+ */
+private const val MESSAGE_MILLIS = 2_000L
 
 /** The library grid, or the editor when a photo is open; snackbars for both. */
 @Composable
@@ -18,14 +28,22 @@ fun LightcraftRoot(vm: AppViewModel, onPickPhotos: () -> Unit, onPickFiles: () -
     // kept here so the grid's scroll position survives a visit to the editor
     val grid = rememberLazyListState()
     LaunchedEffect(vm) {
+        // the message on screen when it is only information: a newer message replaces it at once
+        // instead of waiting its turn (a message with an action, such as Undo, keeps its time)
+        var plain: Job? = null
         for (m in vm.messages) {
-            val result = snackbar.showSnackbar(
-                m.text,
-                actionLabel = m.actionLabel,
-                withDismissAction = m.actionLabel == null,
-                duration = if (m.actionLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed) m.action?.invoke()
+            plain?.cancelAndJoin()
+            plain = null
+            if (m.actionLabel == null) {
+                plain = launch {
+                    withTimeoutOrNull(MESSAGE_MILLIS) {
+                        snackbar.showSnackbar(m.text, withDismissAction = true, duration = SnackbarDuration.Indefinite)
+                    }
+                }
+            } else {
+                val result = snackbar.showSnackbar(m.text, actionLabel = m.actionLabel, duration = SnackbarDuration.Long)
+                if (result == SnackbarResult.ActionPerformed) m.action?.invoke()
+            }
         }
     }
     val editor = vm.editor
