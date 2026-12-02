@@ -51,6 +51,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -412,7 +414,7 @@ private fun RemoveModeButton(mode: String, pill: Boolean = false, modifier: Modi
                     Row(Modifier.padding(start = 9.dp, end = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                         GlyphIcon(icon, null, tint = Color.White, size = 24.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(label, color = Color.White, fontFamily = Inter, fontSize = 16.sp, maxLines = 1)
+                        Text(label, color = Color.White, fontFamily = Inter, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 } else {
                     GlyphIcon(icon, null, tint = Color.White, size = 24.dp)
@@ -443,14 +445,15 @@ private fun RemoveModeButton(mode: String, pill: Boolean = false, modifier: Modi
                             ) {
                                 GlyphIcon(ic, null, tint = if (on) Color.White else modeMenuText, size = 18.dp)
                                 Spacer(Modifier.width(10.dp))
-                                Text(name, color = if (on) Color.White else modeMenuText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1)
+                                Text(name, color = if (on) Color.White else modeMenuText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 8.dp))
                             }
                         }
                     }
                 }
             }
         }
-        if (!pill) Text(label, color = Lc.panelText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 9.dp).wrapContentWidth(unbounded = true))
+        // its name may run a little past the 40 dp button, never far: a longer language's shrinks, then ends in "…"
+        if (!pill) FitText(label, color = Lc.panelText, fontSize = 10.sp, minFontSize = 8.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 9.dp).wrapContentWidth(unbounded = true).widthIn(max = 64.dp))
     }
 }
 

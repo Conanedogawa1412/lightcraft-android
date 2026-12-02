@@ -521,6 +521,13 @@
     <string name="toggle_sort_order_newest_first">Toggle sort order (newest first)</string>
     <string name="toggle_sort_order_oldest_first">Toggle sort order (oldest first)</string>
     <string name="tone">Tone</string>
+    <!-- the editor's main tools along the bottom: short, as each gets one narrow cell -->
+    <string name="tool_actions">Actions</string>
+    <string name="tool_presets">Presets</string>
+    <string name="tool_crop">Crop</string>
+    <string name="tool_edit">Edit</string>
+    <string name="tool_masking">Masking</string>
+    <string name="tool_remove">Remove</string>
     <string name="tool_overlay">TOOL OVERLAY</string>
     <string name="try_another_filter">Try another filter.</string>
     <string name="type">Type</string>

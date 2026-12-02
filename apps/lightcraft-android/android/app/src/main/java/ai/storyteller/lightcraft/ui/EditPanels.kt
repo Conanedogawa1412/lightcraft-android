@@ -220,11 +220,12 @@ fun LcButton(
     textColor: Color = Lc.panelTextSoft,
     pad: Dp = 8.dp,
     iconContent: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(5.dp)
     Row(
-        Modifier
+        modifier
             .height(36.dp)
             .clip(shape)
             .background(Lc.panelButton)
@@ -237,7 +238,8 @@ fun LcButton(
         if (iconContent != null) iconContent() else if (icon != null) GlyphIcon(icon, null, tint = textColor, size = 18.dp)
         if (label != null) {
             Spacer(Modifier.width(pad))
-            Text(label, color = textColor, fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1)
+            // given less room than its name (a longer language's), the name shrinks a little, then ends in "…"
+            FitText(label, color = textColor, fontSize = 15.sp, minFontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 }
@@ -543,10 +545,13 @@ private fun ColorPanel(vm: AppViewModel, ed: EditorState) {
         item(key = "buttons") {
             Row(Modifier.fillMaxWidth().hiddenWhileDragging().padding(start = 16.dp, end = 16.dp, top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 BwButton(bw) { vm.toggleBlackAndWhite() }
-                Spacer(Modifier.weight(1f))
-                LcButton(if (sideways) null else tr(R.string.grading), LcIcon.Grading, description = tr(R.string.grading)) { ed.sub = "grading" }
-                Spacer(Modifier.width(10.dp))
-                LcButton(if (sideways) null else tr(R.string.mix), null, description = tr(R.string.mix), iconContent = { HueRing(17.dp) }) { ed.sub = "mix" }
+                // Grading and Mix at the right, sharing what B&W leaves: on a narrow phone a longer
+                // language's names shrink or end in "…" rather than push past the panel's edge
+                Row(Modifier.weight(1f).padding(start = 10.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                    LcButton(if (sideways) null else tr(R.string.grading), LcIcon.Grading, description = tr(R.string.grading), modifier = Modifier.weight(1f, fill = false)) { ed.sub = "grading" }
+                    Spacer(Modifier.width(10.dp))
+                    LcButton(if (sideways) null else tr(R.string.mix), null, description = tr(R.string.mix), iconContent = { HueRing(17.dp) }, modifier = Modifier.weight(1f, fill = false)) { ed.sub = "mix" }
+                }
             }
         }
         item(key = "wb") { WhiteBalanceRow(vm, ed, sideways) }
@@ -560,14 +565,22 @@ private fun WhiteBalanceRow(vm: AppViewModel, ed: EditorState, short: Boolean) {
     val mode = ed.state?.wbMode
     // as the reference's: a rendered file's list is As Shot, Auto and Custom
     val modes = vm.wbModes.filter { ed.info.raw || it.id in renderedWbModes }
-    Box(Modifier.fillMaxWidth().hiddenWhileDragging().padding(top = 8.dp).height(48.dp)) {
-        Text(if (short) tr(R.string.wb) else tr(R.string.white_balance_2), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp, modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp))
-        Box(Modifier.align(Alignment.Center)) {
+    // three parts, the outer two as wide as each other so the mode stays centred: the name (shrinking,
+    // then ending in "…", when a longer language's doesn't fit beside the mode), the mode, the eyedropper
+    Row(Modifier.fillMaxWidth().hiddenWhileDragging().padding(top = 8.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+        FitText(
+            if (short) tr(R.string.wb) else tr(R.string.white_balance_2),
+            color = Lc.panelText,
+            fontSize = 14.sp,
+            minFontSize = 11.sp,
+            modifier = Modifier.weight(1f).padding(start = 16.dp, end = 4.dp),
+        )
+        Box {
             Row(
                 Modifier.height(39.dp).clip(RoundedCornerShape(4.dp)).clickable(role = Role.DropdownList) { open = true }.padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(vm.wbModes.firstOrNull { it.id == mode }?.label?.let(::engineText) ?: tr(R.string.as_shot), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp)
+                Text(vm.wbModes.firstOrNull { it.id == mode }?.label?.let(::engineText) ?: tr(R.string.as_shot), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp, maxLines = 1)
                 Spacer(Modifier.width(3.dp))
                 LcIcon(LcIcon.ChevronDown, null, tint = Lc.panelText, size = 16.dp, weight = 1.4f)
             }
@@ -578,17 +591,18 @@ private fun WhiteBalanceRow(vm: AppViewModel, ed: EditorState, short: Boolean) {
                 }
             }
         }
-        Box(
-            Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 16.dp)
-                .size(48.dp)
-                .clip(CircleShape)
-                .toggleable(ed.pickingWb, role = Role.Switch) { ed.pickingWb = it }
-                .semantics { contentDescription = tr(R.string.white_balance_selector) },
-            contentAlignment = Alignment.Center,
-        ) {
-            MdIcon(MdIcon.Colorize, null, tint = if (ed.pickingWb) Lc.selected else Lc.panelTextSoft, size = 22.dp)
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Box(
+                Modifier
+                    .padding(end = 16.dp)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .toggleable(ed.pickingWb, role = Role.Switch) { ed.pickingWb = it }
+                    .semantics { contentDescription = tr(R.string.white_balance_selector) },
+                contentAlignment = Alignment.Center,
+            ) {
+                MdIcon(MdIcon.Colorize, null, tint = if (ed.pickingWb) Lc.selected else Lc.panelTextSoft, size = 22.dp)
+            }
         }
     }
 }
@@ -981,7 +995,7 @@ private fun DevelopPanel(vm: AppViewModel, ed: EditorState) {
                 ) {
                     Text(tr(R.string.profile), color = Lc.panelText, fontFamily = Inter, fontSize = 14.sp)
                     Spacer(Modifier.width(12.dp))
-                    Text(engineText(st?.profileName.orEmpty()), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(engineText(st?.profileName.orEmpty()), color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
                     PanelButton(tr(R.string.browse)) { vm.selectSection(EditSection.PROFILES) }
                 }
             }
@@ -1498,13 +1512,13 @@ fun ProfileOptionsSheet(vm: AppViewModel, onManage: () -> Unit, onImport: () -> 
             ) {
                 RadioRing(on)
                 Spacer(Modifier.width(38.dp))
-                Text(label, color = if (on) Lc.primary else Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp)
+                Text(label, color = if (on) Lc.primary else Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 16.dp))
             }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Lc.sectionChosen))
         listOf(tr(R.string.manage_profiles) to onManage, tr(R.string.import_profiles) to onImport).forEach { (label, action) ->
             Box(Modifier.fillMaxWidth().height(48.dp).clickable(role = Role.Button, onClick = action).padding(start = 23.dp), contentAlignment = Alignment.CenterStart) {
-                Text(label, color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp)
+                Text(label, color = Lc.panelTextSoft, fontFamily = Inter, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 16.dp))
             }
         }
     }
@@ -1587,10 +1601,10 @@ fun PanelIconButton(icon: LcIcon, description: String, onClick: () -> Unit) {
 
 /** A 36 dp pill, icon and label (selected: the tool highlight): masks' parts and actions, Rate's flags. */
 @Composable
-fun PanelButton(label: String, icon: LcIcon? = null, active: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+fun PanelButton(label: String, icon: LcIcon? = null, active: Boolean = false, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val shape = RoundedCornerShape(5.dp)
     Row(
-        Modifier
+        modifier
             .height(36.dp)
             .alpha(if (enabled) 1f else 0.3f)
             .clip(shape)
@@ -1604,7 +1618,7 @@ fun PanelButton(label: String, icon: LcIcon? = null, active: Boolean = false, en
             LcIcon(icon, null, tint = Lc.panelTextSoft, size = 18.dp)
             Spacer(Modifier.width(8.dp))
         }
-        Text(label, color = if (active) Color(0xFFE8E8E8) else Lc.panelTextSoft, fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1)
+        FitText(label, color = if (active) Color(0xFFE8E8E8) else Lc.panelTextSoft, fontSize = 14.sp, minFontSize = 11.sp, fontWeight = FontWeight.Medium)
     }
 }
 

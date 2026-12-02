@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -313,7 +314,8 @@ fun DevelopSlider(
             Modifier.fillMaxWidth().padding(top = 2.dp).height(19.5.dp).alpha(if (drag?.id == control.id) 0f else 1f),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(label, style = labelStyle, maxLines = 1, modifier = Modifier.weight(1f))
+            // a long name (another language's) ends in "…" short of the value, rather than running under it
+            Text(label, style = labelStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
             Text(control.format(control.value), style = labelStyle.copy(fontFeatureSettings = "tnum"), maxLines = 1)
         }
         val origin = when (control.id) {

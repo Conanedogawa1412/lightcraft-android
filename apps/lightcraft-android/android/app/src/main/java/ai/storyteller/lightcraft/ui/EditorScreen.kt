@@ -59,7 +59,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -1033,7 +1032,8 @@ private fun ToolButton(
             }
         }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 4.9.dp, vertical = if (showLabel) 0.dp else 4.9.dp),
+            // a name gets the cell's width but for 2 dp each side; an icon alone sits in the box
+            Modifier.fillMaxSize().padding(horizontal = if (showLabel) 2.dp else 4.9.dp, vertical = if (showLabel) 0.dp else 4.9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = if (showLabel) Arrangement.Top else Arrangement.Center,
         ) {
@@ -1043,15 +1043,17 @@ private fun ToolButton(
                 GlyphIcon(icon, null, tint = content ?: Lc.toolIcon, size = 22.dp)
             }
             if (showLabel) {
-                Text(
+                // one line, centred under the icon and never wider than the cell: a long name (another
+                // language's) shrinks a little, then ends in "…", rather than running into its neighbours'.
+                // In a row that only sets a least width (Edit's scrolling one) the cell grows with its
+                // name, up to a cap. The reference's names sit 3 dp under their icons.
+                FitText(
                     label,
                     color = content ?: Lc.toolLabel,
-                    fontFamily = Inter,
                     fontSize = 11.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    // the reference's names sit 3 dp under their icons
-                    modifier = Modifier.wrapContentWidth(unbounded = true).offset(y = 1.dp).padding(horizontal = 3.dp),
+                    minFontSize = 8.5.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 96.dp).offset(y = 1.dp),
                 )
             }
         }
@@ -1071,16 +1073,18 @@ private fun ToolDivider(column: Boolean) {
     Box(Modifier.padding(if (column) PaddingValues(vertical = 3.dp) else PaddingValues(horizontal = 3.dp)).then(line).background(Lc.toolDivider, RoundedCornerShape(0.5.dp)))
 }
 
-/** The tools, centred; labelled (68 dp) until one is open (53.5 dp), as the reference app's. */
+/**
+ * The tools, centred; labelled (68 dp) until one is open (53.5 dp), as the reference app's. Labelled,
+ * the tools share the row in cells of one width (56 to 72 dp), so a longer name in another language
+ * has room; on a screen too narrow for that the row scrolls.
+ */
 @Composable
 private fun ToolRow(vm: AppViewModel, ed: EditorState) {
     val labels = ed.tool == null
     if (labels) {
-        Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-            Row(Modifier.clip(RoundedCornerShape(4.dp)).background(Lc.toolRows).height(68.1.dp)) {
-                MainTool.entries.forEach { t ->
-                    ToolButton(t.icon, t.label, showLabel = true, selected = false, primary = true, modifier = Modifier.width(t.labelledWidth.dp).fillMaxHeight()) { vm.selectTool(t) }
-                }
+        Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+            EqualCellsRow(MainTool.entries, minCell = 56.dp, maxCell = 72.dp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Lc.toolRows).height(68.1.dp)) { t, cell ->
+                ToolButton(t.icon, t.label, showLabel = true, selected = false, primary = true, modifier = cell) { vm.selectTool(t) }
             }
         }
         return
@@ -1101,15 +1105,13 @@ private fun ToolRow(vm: AppViewModel, ed: EditorState) {
 }
 
 /**
- * Actions' row (where Edit's sections go): Auto and Fix angle, then, set apart by a 6.8 dp gap as
- * the reference's second group, Rate. Each is as wide as the reference's (its label and 17.5 dp).
+ * Actions' row (where Edit's sections go): Auto and Fix angle, centred, in cells of one width
+ * (57.4 to 80 dp) so a longer name in another language has room.
  */
 @Composable
 private fun ActionRow(vm: AppViewModel, ed: EditorState) {
-    Row(Modifier.fillMaxWidth().height(68.1.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        QuickAction.entries.forEach { a ->
-            ToolButton(a.icon, a.label, showLabel = true, selected = ed.action == a, modifier = Modifier.width(a.width.dp).fillMaxHeight()) { vm.runAction(a) }
-        }
+    EqualCellsRow(QuickAction.entries, minCell = 57.4.dp, maxCell = 80.dp, modifier = Modifier.height(68.1.dp)) { a, cell ->
+        ToolButton(a.icon, a.label, showLabel = true, selected = ed.action == a, modifier = cell) { vm.runAction(a) }
     }
 }
 
@@ -1118,10 +1120,9 @@ private fun ActionRow(vm: AppViewModel, ed: EditorState) {
 private fun MaskSectionRow(vm: AppViewModel, ed: EditorState) {
     // faint and inert until there's a mask to adjust, as the reference's
     val on = ed.selectedMask != null
-    Row(Modifier.fillMaxWidth().height(68.1.dp).alpha(if (on) 1f else 0.3f), horizontalArrangement = Arrangement.Center) {
-        MaskSection.entries.forEach { s ->
-            ToolButton(s.icon, s.label, showLabel = true, selected = ed.maskSection == s.name.lowercase(), enabled = on) { vm.selectMaskSection(s.name.lowercase()) }
-        }
+    // cells of one width (53.5 to 72 dp), centred; scrolling on a screen too narrow for them
+    EqualCellsRow(MaskSection.entries, minCell = 53.5.dp, maxCell = 72.dp, modifier = Modifier.height(68.1.dp).alpha(if (on) 1f else 0.3f)) { s, cell ->
+        ToolButton(s.icon, s.label, showLabel = true, selected = ed.maskSection == s.name.lowercase(), enabled = on, modifier = cell) { vm.selectMaskSection(s.name.lowercase()) }
     }
 }
 

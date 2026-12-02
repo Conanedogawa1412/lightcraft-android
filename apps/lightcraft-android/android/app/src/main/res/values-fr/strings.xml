@@ -185,7 +185,7 @@
     <string name="filter_on">Filtre (actif)</string>
     <string name="filtered">Filtrées</string>
     <string name="filters">Filtres</string>
-    <string name="fix_angle">Corriger l’angle</string>
+    <string name="fix_angle">Redresser</string>
     <string name="flip">Retourner</string>
     <string name="flip_h">Retourner H</string>
     <string name="flip_v">Retourner V</string>
@@ -520,6 +520,13 @@
     <string name="toggle_sort_order_newest_first">Inverser l’ordre (plus récentes d’abord)</string>
     <string name="toggle_sort_order_oldest_first">Inverser l’ordre (plus anciennes d’abord)</string>
     <string name="tone">Tonalité</string>
+    <!-- the editor's main tools along the bottom: short, as each gets one narrow cell -->
+    <string name="tool_actions">Auto</string>
+    <string name="tool_presets">Préréglages</string>
+    <string name="tool_crop">Recadrer</string>
+    <string name="tool_edit">Réglages</string>
+    <string name="tool_masking">Masques</string>
+    <string name="tool_remove">Effacer</string>
     <string name="tool_overlay">SUPERPOSITION DE L’OUTIL</string>
     <string name="try_another_filter">Essayez un autre filtre.</string>
     <string name="type">Type</string>
