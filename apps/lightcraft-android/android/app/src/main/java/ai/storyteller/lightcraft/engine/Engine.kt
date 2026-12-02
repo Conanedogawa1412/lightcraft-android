@@ -90,3 +90,24 @@ fun RenderedImage.toImageBitmap(): ImageBitmap {
     bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(rgba))
     return bitmap.asImageBitmap()
 }
+
+/**
+ * Bitmaps for a slider drag's drafts, used again rather than allocated at every move (a new
+ * bitmap per draft is megabytes of native memory a second for the collector to free). Three of
+ * them in turn: the one on screen and the one just replaced are never written to. A new size
+ * starts them afresh. Called from the view render thread only.
+ */
+class DraftBitmaps {
+    private val slots = arrayOfNulls<Bitmap>(3)
+    private var next = 0
+
+    fun fill(image: RenderedImage): ImageBitmap {
+        val (w, h) = image.width.toInt() to image.height.toInt()
+        val bitmap = slots[next]?.takeIf { it.width == w && it.height == h && it.isMutable && !it.isRecycled }
+            ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { slots[next] = it }
+        bitmap.copyPixelsFromBuffer(ByteBuffer.wrap(image.rgba))
+        bitmap.prepareToDraw()
+        next = (next + 1) % slots.size
+        return bitmap.asImageBitmap()
+    }
+}

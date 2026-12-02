@@ -28,6 +28,7 @@ import ai.storyteller.lightcraft.engine.DeviceMedia
 import ai.storyteller.lightcraft.engine.DevicePhoto
 import ai.storyteller.lightcraft.engine.Engine
 import ai.storyteller.lightcraft.engine.PhotoFiles
+import ai.storyteller.lightcraft.engine.DraftBitmaps
 import ai.storyteller.lightcraft.engine.toImageBitmap
 import android.app.Application
 import android.net.Uri
@@ -59,6 +60,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** A draft's pixel budget (about 0.35 MP): what a slider drag renders at each move. */
+private const val DRAFT_PIXELS = 350_000f
 
 /** A snackbar message, with an optional action. */
 class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
@@ -582,6 +586,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The part of the zoomed view to render sharp over [base] (see [ViewDetail]). */
     private class DetailRequest(val photo: ULong, val frame: IntSize, val window: IntRect, val before: Boolean, val mask: MaskOverlay?, val base: ImageBitmap)
+
+    /** The bitmaps slider drags' drafts are drawn into, used again from one draft to the next. */
+    private val draftBitmaps = DraftBitmaps()
 
     /** The latest view the editor wants: a busy render loop skips straight to the newest. */
     private val viewRequests = MutableStateFlow<ViewRequest?>(null)
@@ -1934,8 +1941,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val vp = ed.viewport
         if (vp.width <= 0 || vp.height <= 0) return
         // the whole photo at the view's size (zoomed in, [requestDetail] adds the part on screen);
-        // drafts (slider drags) at 0.6 of it, like the desktop loupe
-        val scale = if (draft) 0.6f else 1f
+        // drafts (slider drags) smaller, so they keep up with the finger: about a third of a
+        // megapixel whatever the screen's density, never more than half the view's size
+        val scale = if (draft) draftScale(vp) else 1f
         val w = (vp.width * scale).roundToInt().coerceAtLeast(1)
         val h = (vp.height * scale).roundToInt().coerceAtLeast(1)
         val mask = viewMask(ed)
@@ -1943,6 +1951,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Guided Upright draws its guides on the photo as the crop tool shows it
         val cropView = ed.tool == MainTool.CROP && (ed.cropTab != "geometry" || ed.state?.upright == "guided")
         viewRequests.value = ViewRequest(ed.photoId, w, h, draft, ed.showingBefore && ed.tool != MainTool.CROP, cropView, mask, ++requestSeq)
+    }
+
+    /**
+     * A draft's scale of the view: a pixel budget ([DRAFT_PIXELS]) rather than a fixed share, as a
+     * fixed 0.6 still asked a high-density phone (a Pixel 9 Pro's view is about 1280 × 1900 px) for
+     * close to a megapixel at every move of a slider. Upscaled on screen, the draft is soft for
+     * the moment of the drag, then the full-quality render replaces it.
+     */
+    private fun draftScale(vp: IntSize): Float {
+        val pixels = vp.width.toFloat() * vp.height.toFloat()
+        return if (pixels <= 0f) 0.5f else kotlin.math.sqrt(DRAFT_PIXELS / pixels).coerceIn(0.25f, 0.5f)
     }
 
     /** The mask the view shows over the photo, as the masking options ask (none outside Masking). */
@@ -1991,9 +2010,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * A draft that a newer request makes pointless: the drag has ended (the full-quality render is
+     * asked for) or another photo is shown. A newer draft does not: showing each draft as it comes
+     * is what keeps the photo moving with the finger.
+     */
+    private fun obsolete(req: ViewRequest): Boolean {
+        val latest = viewRequests.value ?: return false
+        return req.draft && latest.seq > req.seq && (!latest.draft || latest.photo != req.photo)
+    }
+
     private suspend fun renderViews(e: Engine) {
         viewRequests.filterNotNull().collect { req ->
             val ed = editor?.takeIf { it.photoId == req.photo } ?: return@collect
+            if (obsolete(req)) return@collect
             ed.rendering = true
             val result = withContext(e.viewRenders) {
                 runCatching {
@@ -2002,11 +2032,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     } else {
                         e.session.renderView(req.photo, req.width.toUInt(), req.height.toUInt(), req.draft, req.before, req.mask)
                     }
-                    img.histogram to img.toImageBitmap()
+                    // finished too late to be of use: not even turned into a bitmap
+                    if (obsolete(req)) null else img.histogram to (if (req.draft) draftBitmaps.fill(img) else img.toImageBitmap())
                 }
+            }
+            // (an obsolete draft is dropped: the newer request it gave way to is rendered next)
+            if (editor === ed && result.isSuccess && result.getOrNull() == null) {
+                ed.rendering = false
+                return@collect
             }
             if (editor === ed) {
                 result
+                    .mapCatching { checkNotNull(it) }
                     .onSuccess { (histogram, bitmap) ->
                         ed.image = bitmap
                         // zoomed in, the part on screen again, of this render (a draft's comes with the next)
@@ -3290,6 +3327,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }) { it.execute("preset.create", JSONObject().put("name", name.trim()).put("group", group).put("groups", JSONArray(groups.toList())).toString()) }
     }
 
+    /**
+     * A slider's step for the engine: a value to set ([Set]) or the end of its drag ([End]). Steps
+     * wait in [controlSteps] and go to the engine one at a time, in order; a value that a newer one
+     * of the same drag replaces before its turn is dropped, so a fast drag never piles up work the
+     * engine would do late (each step it takes asks for a draft, and only the newest is rendered).
+     */
+    private sealed interface ControlStep {
+        class Set(val ed: EditorState, val control: DevelopControl, val value: Double, val begin: Boolean, val straighten: Boolean, val from: Pair<DoubleArray, Double>?) : ControlStep
+        class End(val ed: EditorState, val cropping: Boolean) : ControlStep
+    }
+
+    /** The slider steps not yet sent (main thread only). */
+    private val controlSteps = ArrayDeque<ControlStep>()
+    private var sendingSteps = false
+
     fun onControlChange(control: DevelopControl, value: Double) {
         val ed = editor ?: return
         val e = engine ?: return
@@ -3301,29 +3353,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // on the photo and grows back as the angle returns, instead of shrinking with every move
         if (straighten && begin) ed.straightenFrom = ed.crop?.let { it.rect.toDoubleArray() to it.angle }
         val from = if (straighten) ed.straightenFrom else null
-        viewModelScope.launch {
-            runCatching {
-                e.command {
-                    if (begin) beginAdjustment(control.label)
-                    if (straighten) {
-                        val params = JSONObject().put("angle", value)
-                        from?.let { (rect, angle) -> params.put("from", JSONArray(rect.toList())).put("fromAngle", angle) }
-                        execute("crop.straighten", params.toString())
-                        cropFrame(ed.photoId)
-                    } else {
-                        setControl(control.id, value)
-                        null
-                    }
-                }
-            }
-                .onSuccess { frame ->
-                    if (frame != null) ed.crop = frame
-                    // the crop view doesn't change with the crop's angle
-                    if (!straighten) requestView(draft = true)
-                    if (ed.sub == "curve" && control.id.startsWith("curve.")) refreshCurve()
-                }
-                .onFailure { say(it.message) }
+        // the newest value of the same drag replaces one still waiting (keeping its "begin")
+        val last = controlSteps.lastOrNull()
+        if (last is ControlStep.Set && last.ed === ed && last.control.id == control.id) {
+            controlSteps.removeAt(controlSteps.lastIndex)
+            controlSteps.addLast(ControlStep.Set(ed, control, value, begin || last.begin, straighten, from ?: last.from))
+        } else {
+            controlSteps.addLast(ControlStep.Set(ed, control, value, begin, straighten, from))
         }
+        sendControlSteps(e)
     }
 
     fun onControlChangeFinished() {
@@ -3331,14 +3369,66 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val e = engine ?: return
         if (ed.adjusting == null) return
         ed.adjusting = null
-        val cropping = ed.tool == MainTool.CROP
+        controlSteps.addLast(ControlStep.End(ed, ed.tool == MainTool.CROP))
+        sendControlSteps(e)
+    }
+
+    /** Send the waiting slider steps to the engine, one after the other (one sender at a time). */
+    private fun sendControlSteps(e: Engine) {
+        if (sendingSteps) return
+        sendingSteps = true
         viewModelScope.launch {
-            runCatching { e.command { endAdjustment(); snapshot(ed.photoId) to (if (cropping) cropFrame(ed.photoId) else null) } }.onSuccess { (snap, frame) ->
-                ed.update(snap)
-                if (frame != null) ed.crop = frame
+            try {
+                while (true) {
+                    when (val step = controlSteps.removeFirstOrNull() ?: break) {
+                        is ControlStep.Set -> sendControl(e, step)
+                        is ControlStep.End -> endControl(e, step)
+                    }
+                }
+            } finally {
+                sendingSteps = false
             }
-            requestView()
         }
+    }
+
+    private suspend fun sendControl(e: Engine, step: ControlStep.Set) {
+        val ed = step.ed
+        // the editor moved on (another photo, or closed): the engine's photo is no longer this one
+        if (editor !== ed) return
+        val control = step.control
+        runCatching {
+            e.command {
+                if (step.begin) beginAdjustment(control.label)
+                if (step.straighten) {
+                    val params = JSONObject().put("angle", step.value)
+                    step.from?.let { (rect, angle) -> params.put("from", JSONArray(rect.toList())).put("fromAngle", angle) }
+                    execute("crop.straighten", params.toString())
+                    cropFrame(ed.photoId)
+                } else {
+                    setControl(control.id, step.value)
+                    null
+                }
+            }
+        }
+            .onSuccess { frame ->
+                if (editor !== ed) return@onSuccess
+                if (frame != null) ed.crop = frame
+                // the crop view doesn't change with the crop's angle; once the drag has ended, the
+                // full-quality render its end asks for is what's wanted, not one more draft
+                if (!step.straighten && ed.adjusting != null) requestView(draft = true)
+                if (ed.sub == "curve" && control.id.startsWith("curve.")) refreshCurve()
+            }
+            .onFailure { say(it.message) }
+    }
+
+    private suspend fun endControl(e: Engine, step: ControlStep.End) {
+        val ed = step.ed
+        if (editor !== ed) return
+        runCatching { e.command { endAdjustment(); snapshot(ed.photoId) to (if (step.cropping) cropFrame(ed.photoId) else null) } }.onSuccess { (snap, frame) ->
+            ed.update(snap)
+            if (frame != null) ed.crop = frame
+        }
+        if (editor === ed) requestView()
     }
 
     /** Run [block] on the engine, then read back what an edit changes (and render, if [render]). */
