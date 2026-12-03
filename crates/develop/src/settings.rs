@@ -1149,6 +1149,11 @@ pub struct Mask {
     /// edit converts an old one (`lightcraft_pipeline::mask_space::attach`).
     #[serde(default, skip_serializing_if = "is_false")]
     pub on_photo: bool,
+    /// The tool that made it and keeps it (the phone's Retouch tools: `brush.exposure`, `selective`,
+    /// `face.skin`, `face.eyes`…), so the tool finds its own masks again; `None` for a mask made in
+    /// Masking. Not written while `None`, so other settings keep their JSON and `hash64`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
 }
 
 fn is_zero(v: &f64) -> bool {
@@ -1170,6 +1175,7 @@ impl Default for Mask {
             adjust: LocalAdjustments::default(),
             refine: 0.0,
             on_photo: true,
+            role: None,
         }
     }
 }

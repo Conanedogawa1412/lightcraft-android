@@ -166,7 +166,7 @@ pub(crate) fn clicks_of(include: &[Point], exclude: &[Point]) -> Vec<Click> {
     include.iter().map(|p| Click { at: *p, include: true }).chain(exclude.iter().map(|p| Click { at: *p, include: false })).collect()
 }
 
-fn masks_edit(s: &mut Session, c: &str, label: &str, f: impl FnOnce(&mut Vec<Mask>, &mut Option<u32>) -> Result<()>) -> Result<Value> {
+pub(super) fn masks_edit(s: &mut Session, c: &str, label: &str, f: impl FnOnce(&mut Vec<Mask>, &mut Option<u32>) -> Result<()>) -> Result<Value> {
     let id = s.active().ok_or_else(|| bad(c, "no active photo"))?;
     let mut d = (*s.develop_of(id).unwrap_or_default()).clone();
     let mut active = s.active_mask;
@@ -249,7 +249,15 @@ fn optional_index(p: &Value, key: &str, c: &str) -> Result<Option<usize>> {
         .transpose()
 }
 
-fn find(masks: &mut [Mask], id: u32, c: &str) -> Result<usize> {
+/// Local adjustments from `values` (mask.adjust's keys) over the defaults, clamped.
+pub(super) fn local_from(values: &Value, c: &str) -> Result<LocalAdjustments> {
+    let mut v = serde_json::to_value(LocalAdjustments::default()).unwrap_or_default();
+    lightcraft_develop::presets::deep_merge(&mut v, values);
+    let a: LocalAdjustments = serde_json::from_value(v).map_err(|e| bad(c, e.to_string()))?;
+    Ok(clamp_local(a))
+}
+
+pub(super) fn find(masks: &mut [Mask], id: u32, c: &str) -> Result<usize> {
     masks.iter().position(|m| m.id == id).ok_or_else(|| bad(c, format!("no mask {id}")))
 }
 
@@ -260,13 +268,14 @@ pub fn specs() -> Vec<CommandSpec> {
             "Create New Mask",
             [],
             None,
-            "{kind: brush|linear|radial|sky|subject|background|luminanceRange|colorRange|object|prompt, ...shape params (start/end, center/rx/ry/angle/feather, lo/hi…, ranked: luminance by rank in the photo; hueFirst: colour by hue and chroma first; object: points/exclude [[x,y],…]; prompt: text; object/prompt: seg? a stored segmentation, no model needed), name?} — AI kinds need the SAM 3 model; in the app a prompt returns {pending} and the mask appears when found",
+            "{kind: brush|linear|radial|sky|subject|background|luminanceRange|colorRange|object|prompt, ...shape params (start/end, center/rx/ry/angle/feather, lo/hi…, ranked: luminance by rank in the photo; hueFirst: colour by hue and chroma first; object: points/exclude [[x,y],…]; prompt: text; object/prompt: seg? a stored segmentation, no model needed), name?, role?: the tool that keeps it (see Mask::role)} — AI kinds need the SAM 3 model; in the app a prompt returns {pending} and the mask appears when found",
             has_active,
             |s, p| {
                 let kind = str_param(p, "kind").unwrap_or("radial").to_string();
                 let mut shape = shape_from(&kind, p, "mask.add")?;
                 let later = resolve_ai(s, &mut shape, "mask.add")?;
                 let name = str_param(p, "name").map(str::to_string);
+                let role = str_param(p, "role").map(str::to_string);
                 if let Later::Text(text) = &later {
                     let id = s.active().ok_or_else(|| bad("mask.add", "no active photo"))?;
                     segment(s, |s| s.segment_text_later(id, None, "add", name, text))?;
@@ -281,6 +290,7 @@ pub fn specs() -> Vec<CommandSpec> {
                         name: name.unwrap_or_else(|| format!("Mask {next}")),
                         components: vec![MaskComponent { hidden: false, name: None, op: MaskOp::Add, invert: false, shape }],
                         adjust,
+                        role,
                         ..Default::default()
                     });
                     *active = Some(next);
@@ -328,7 +338,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Brush Stroke",
             [],
             None,
-            "{id?: maskId, points: [[x,y],…] normalized, size?: fraction of long edge (0.03), feather?, flow?, density?, erase?: bool, autoMask?: bool, spread?: bool (the reference's brush: feather spreads past the radius, flow builds up), pressure?: [p,…] pen pressure 0..1 per point (scales each dab's size and flow; omitted: full), connect?: bool — start from the last point of the mask's last stroke (⇧-click), size / feather / flow tapering from that stroke's to these} → {activeMask, connected}",
+            "{id?: maskId, points: [[x,y],…] normalized, size?: fraction of long edge (0.03), feather?, flow?, density?, erase?: bool, autoMask?: bool, spread?: bool (the reference's brush: feather spreads past the radius, flow builds up), pressure?: [p,…] pen pressure 0..1 per point (scales each dab's size and flow; omitted: full), connect?: bool — start from the last point of the mask's last stroke (⇧-click), size / feather / flow tapering from that stroke's to these; role?: paint into the mask the tool `role` keeps (see Mask::role), made on the first stroke with name? and values?: its adjustments, as mask.adjust's} → {activeMask, connected}",
             has_active,
             |s, p| {
                 let pts: Vec<Point> = p
@@ -354,13 +364,34 @@ pub fn specs() -> Vec<CommandSpec> {
                 let connect = bool_or(p, "connect", false);
                 let mut connected = false;
                 let next = s.active().and_then(|id| s.develop_of(id)).map(|d| d.next_mask_id()).unwrap_or(1);
-                let want = optional_mask_id(p, "mask.brushStroke")?.or(s.active_mask);
-                let adjust = super::mask_effects::new_mask_adjust(s, "brush");
+                let role = str_param(p, "role").map(str::to_string);
+                let want = if role.is_some() { None } else { optional_mask_id(p, "mask.brushStroke")?.or(s.active_mask) };
+                let adjust = match (&role, p.get("values")) {
+                    (Some(_), Some(v)) => local_from(v, "mask.brushStroke")?,
+                    (Some(_), None) => LocalAdjustments::default(),
+                    _ => super::mask_effects::new_mask_adjust(s, "brush"),
+                };
+                let name = str_param(p, "name").map(str::to_string);
                 let mut out = masks_edit(s, "mask.brushStroke", "Brush", |masks, active| {
-                    let i = match want.and_then(|m| masks.iter().position(|x| x.id == m)) {
-                        Some(i) => i,
+                    let found = match &role {
+                        Some(r) => masks.iter().position(|x| x.role.as_deref() == Some(r.as_str())),
+                        None => want.and_then(|m| masks.iter().position(|x| x.id == m)),
+                    };
+                    let i = match found {
+                        Some(i) => {
+                            if role.is_some() {
+                                *active = Some(masks[i].id);
+                            }
+                            i
+                        }
                         None => {
-                            masks.push(Mask { id: next, name: format!("Mask {next}"), adjust, ..Default::default() });
+                            masks.push(Mask {
+                                id: next,
+                                name: name.unwrap_or_else(|| format!("Mask {next}")),
+                                adjust,
+                                role: role.clone(),
+                                ..Default::default()
+                            });
                             *active = Some(next);
                             masks.len() - 1
                         }
