@@ -2964,6 +2964,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val r = ed.retouch
         r.tool = if (r.tool == tool) null else tool
         r.selectedEye = null
+        r.selectedPoint = null
         r.live = emptyMap()
         refreshRetouch()
         requestView()
@@ -3161,6 +3162,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val mask = r.mask(effect.role) ?: return
         beginRetouchChange("Brush")
         retouchLive("mask.adjust", JSONObject().put("id", mask.id.toLong()).put("values", JSONObject().put(effect.key, strength * effect.scale)))
+    }
+
+    /** Selective: a control point where the photo was tapped ([x], [y]: the photo's 0–1), picked. */
+    fun addSelective(x: Double, y: Double) {
+        val r = editor?.retouch ?: return
+        val n = r.points.size + 1
+        val params = JSONObject().put("x", x).put("y", y).put("radius", 0.12).put("name", tr(R.string.rt_point, n))
+        edit(after = {
+            refreshRetouch(after = { r.selectedPoint = r.points.maxByOrNull { it.id }?.id })
+        }) { it.execute("selective.add", params.toString()) }
+    }
+
+    /** Selective: pick the point [id] (picked already, and [toggle]: let it go). */
+    fun selectSelective(id: UInt, toggle: Boolean = true) {
+        val r = editor?.retouch ?: return
+        r.selectedPoint = if (toggle && r.selectedPoint == id) null else id
+    }
+
+    /** Selective: the picked point moved to [x], [y] (its colours taken there again). */
+    fun moveSelective(x: Double, y: Double) {
+        val id = editor?.retouch?.selectedPoint ?: return
+        val params = JSONObject().put("id", id.toLong()).put("x", x).put("y", y)
+        edit(after = { refreshRetouch() }) { it.execute("selective.update", params.toString()) }
+    }
+
+    /** Selective: the picked point's radius (a fraction of the long edge). */
+    fun setSelectiveRadius(radius: Double) {
+        val r = editor?.retouch ?: return
+        val id = r.selectedPoint ?: return
+        val params = JSONObject().put("id", id.toLong()).put("radius", radius.coerceIn(0.01, 0.6))
+        edit(after = { refreshRetouch(after = { r.live = emptyMap() }) }) { it.execute("selective.update", params.toString()) }
+    }
+
+    /** Selective: one of the picked point's sliders (−100..100). */
+    fun setSelectiveValue(control: PointControl, value: Double) {
+        val id = editor?.retouch?.selectedPoint ?: return
+        beginRetouchChange("Selective")
+        retouchLive("mask.adjust", JSONObject().put("id", id.toLong()).put("values", JSONObject().put(control.key, value * control.scale)))
+    }
+
+    /** Selective: delete the picked point. */
+    fun deleteSelective() {
+        val r = editor?.retouch ?: return
+        val id = r.selectedPoint ?: return
+        r.selectedPoint = null
+        edit(after = { refreshRetouch() }) { it.execute("mask.delete", JSONObject().put("id", id.toLong()).toString()) }
     }
 
     /** Brush: take the open effect off the photo (its mask goes). */

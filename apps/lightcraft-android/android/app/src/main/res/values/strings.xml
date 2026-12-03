@@ -900,4 +900,12 @@
     <string name="rt_brush_hint">Paint over the photo</string>
     <string name="rt_erase_hint">Paint to erase the effect</string>
     <string name="rt_clear_effect">Clear this effect</string>
+    <!-- Retouch: Selective -->
+    <string name="rt_selective">Selective</string>
+    <string name="rt_brightness">Brightness</string>
+    <string name="rt_contrast">Contrast</string>
+    <string name="rt_point">Point %1$d</string>
+    <string name="rt_selective_hint">Tap the photo to add a point</string>
+    <string name="rt_point_hint">Drag to move, pinch to resize</string>
+    <string name="rt_delete_point">Delete point</string>
 </resources>

@@ -12,6 +12,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -49,11 +50,12 @@ import kotlin.math.min
 /**
  * The Retouch category's tools, the row over the main tools while Retouch is open. Each works on
  * the photo itself (its overlay takes the finger) and keeps its work in the edit, non-destructive:
- * Red eye as the engine's red eye corrections, Brush as one mask per effect (its role names it).
+ * Red eye as the engine's red eye corrections, Brush as one mask per effect (its role names it), Selective as a mask per control point.
  */
 enum class RetouchTool(@StringRes private val labelRes: Int, val icon: Glyph) {
     RED_EYE(R.string.rt_red_eye, MdIcon.RedEye),
-    BRUSH(R.string.rt_brush, MdIcon.Brush);
+    BRUSH(R.string.rt_brush, MdIcon.Brush),
+    SELECTIVE(R.string.rt_selective, MdIcon.Adjust);
 
     /** Its name in the app's language, read when shown. */
     val label: String get() = tr(labelRes)
@@ -70,6 +72,16 @@ enum class BrushEffect(val key: String, @StringRes private val labelRes: Int, va
     STRUCTURE("clarity", R.string.rt_structure, 1.0);
 
     val role: String get() = "brush.$key"
+    val label: String get() = tr(labelRes)
+}
+
+/** A slider of a Selective point: the local adjustment [key], the slider (−100..100) times [scale]. */
+enum class PointControl(val key: String, @StringRes private val labelRes: Int, val scale: Double) {
+    BRIGHTNESS("exposure", R.string.rt_brightness, 0.02),
+    CONTRAST("contrast", R.string.rt_contrast, 1.0),
+    SATURATION("saturation", R.string.rt_saturation, 1.0),
+    STRUCTURE("clarity", R.string.rt_structure, 1.0);
+
     val label: String get() = tr(labelRes)
 }
 
@@ -101,6 +113,15 @@ class RetouchState {
     var brushHardness by mutableFloatStateOf(50f)
     var eraser by mutableStateOf(false)
     var showArea by mutableStateOf(false)
+
+    /** Selective: the picked control point (its mask's id). */
+    var selectedPoint by mutableStateOf<UInt?>(null)
+
+    /** The control points, as masks with their place and radius. */
+    val points: List<RetouchMask> get() = masks.filter { it.role == "selective" && it.x != null && it.y != null }
+
+    /** A pinch on the photo is the picked point's (its radius), not the photo's zoom. */
+    val pinchesPoint: Boolean get() = tool == RetouchTool.SELECTIVE && selectedPoint != null
 
     /** The masks the tools keep. */
     var masks by mutableStateOf<List<RetouchMask>>(emptyList())
@@ -136,6 +157,7 @@ class RetouchState {
                 if (m.has("radius")) m.optDouble("radius") else null,
             )
         }
+        selectedPoint = selectedPoint?.takeIf { id -> masks.any { it.id == id } }
     }
 }
 
@@ -241,6 +263,7 @@ fun RetouchSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
     when (ed.retouch.tool) {
         RetouchTool.RED_EYE -> RedEyeSheet(vm, ed, modifier)
         RetouchTool.BRUSH -> BrushSheet(vm, ed, modifier)
+        RetouchTool.SELECTIVE -> SelectiveSheet(vm, ed, modifier)
         null -> {}
     }
 }
@@ -251,6 +274,7 @@ fun RetouchOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, im
     when (ed.retouch.tool) {
         RetouchTool.RED_EYE -> RedEyeOverlay(vm, ed, geometry, imageSize, modifier)
         RetouchTool.BRUSH -> BrushOverlay(vm, ed, geometry, imageSize, modifier)
+        RetouchTool.SELECTIVE -> SelectiveOverlay(vm, ed, geometry, imageSize, modifier)
         null -> {}
     }
 }
@@ -445,6 +469,123 @@ fun BrushOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, imag
         drawCircle(tint, radius, at, style = Stroke(1.5.dp.toPx()))
         // the hard core: where the brush paints at full strength
         drawCircle(tint.copy(alpha = 0.6f), radius * (0.2f + 0.8f * r.brushHardness / 100f), at, style = Stroke(1.dp.toPx()))
+    }
+}
+
+// ------------------------------------------------------------------ Selective
+
+/**
+ * Selective's panel: with no point picked, how to add one; with one, Delete, its size and its
+ * brightness, contrast, saturation and structure (for the colours like the point's, round it).
+ */
+@Composable
+fun SelectiveSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
+    val r = ed.retouch
+    val point = r.selectedPoint?.let { id -> r.points.firstOrNull { it.id == id } }
+    Column(modifier) {
+        LazyColumn(Modifier.sheetList(), contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp)) {
+            if (point == null) {
+                item(key = "hint") { RetouchHint(tr(R.string.rt_selective_hint)) }
+                return@LazyColumn
+            }
+            item(key = "head") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 40.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FitText(point.name, color = Lc.text, fontSize = 15.sp, minFontSize = 11.sp, modifier = Modifier.weight(1f))
+                    PanelIconButton(LcIcon.Trash, tr(R.string.rt_delete_point)) { vm.deleteSelective() }
+                }
+            }
+            item(key = "hint") { RetouchHint(tr(R.string.rt_point_hint)) }
+            PointControl.entries.forEach { c ->
+                item(key = c.key) {
+                    RetouchSlider(
+                        ed, "point.${point.id}.${c.key}", c.label, -100.0, 100.0, 0.0, point.value(c.key) / c.scale, centered = true,
+                        onSet = { vm.setSelectiveValue(c, it) }, onDone = { vm.retouchSliderDone() },
+                    )
+                }
+            }
+            item(key = "size") {
+                RetouchSlider(
+                    ed, "point.${point.id}.size", tr(R.string.rt_size), 1.0, 60.0, 12.0, (point.radius ?: 0.12) * 100,
+                    onSet = {}, onDone = { vm.setSelectiveRadius((ed.retouch.live["point.${point.id}.size"] ?: 12.0) / 100) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The control points over the photo (the picked one with its circle): tap the photo to add one
+ * there, tap a point to pick it, drag a point to move it (its colours are those of its new place),
+ * pinch with a point picked to change its radius.
+ */
+@Composable
+fun SelectiveOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, imageSize: IntSize, modifier: Modifier) {
+    val r = ed.retouch
+    val points = r.points
+    val picked by rememberUpdatedState(r.selectedPoint)
+    var dragBy by remember { mutableStateOf(Offset.Zero) }
+    var pinchBy by remember { mutableFloatStateOf(1f) }
+    Canvas(
+        modifier.pointerInput(geometry, imageSize, points) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val map = ViewMap(geometry, fittedRect(size, imageSize))
+                val reach = 28.dp.toPx()
+                val hit = points.indexOfFirst { (map.screen(it.x!!, it.y!!) - down.position).getDistance() <= reach }
+                var last = down.position
+                when (touchKind(down.position) { last = it }) {
+                    Touch.TAP -> if (hit >= 0) vm.selectSelective(points[hit].id) else map.photo(down.position).let { (x, y) -> vm.addSelective(x, y) }
+                    Touch.DRAG -> if (hit >= 0) {
+                        val p = points[hit]
+                        vm.selectSelective(p.id, toggle = false)
+                        dragBy = last - down.position
+                        followFinger(down.position) {
+                            last = it
+                            dragBy = it - down.position
+                        }
+                        val at = map.screen(p.x!!, p.y!!) + (last - down.position)
+                        dragBy = Offset.Zero
+                        map.photo(at).let { (x, y) -> vm.moveSelective(x, y) }
+                    }
+                    Touch.PHOTO -> {
+                        val p = picked?.let { id -> points.firstOrNull { it.id == id } } ?: return@awaitEachGesture
+                        // the pinch is the point's: its radius follows the fingers
+                        var k = 1f
+                        while (true) {
+                            val ev = awaitPointerEvent()
+                            if (ev.changes.none { it.pressed }) break
+                            if (ev.changes.count { it.pressed } >= 2) {
+                                k = (k * ev.calculateZoom()).coerceIn(0.05f, 20f)
+                                pinchBy = k
+                            }
+                            ev.changes.forEach { it.consume() }
+                        }
+                        vm.setSelectiveRadius((p.radius ?: 0.12) * k)
+                        pinchBy = 1f
+                    }
+                    Touch.HELD -> {}
+                }
+            }
+        },
+    ) {
+        val map = ViewMap(geometry, fittedRect(IntSize(size.width.toInt(), size.height.toInt()), imageSize))
+        points.forEach { p ->
+            val selected = p.id == r.selectedPoint
+            val at = map.screen(p.x!!, p.y!!) + if (selected) dragBy else Offset.Zero
+            if (selected) {
+                val radius = map.radius((p.radius ?: 0.12) * pinchBy)
+                drawCircle(Color.Black.copy(alpha = 0.3f), radius, at, style = Stroke(3.dp.toPx()))
+                drawCircle(Color.White.copy(alpha = 0.8f), radius, at, style = Stroke(1.5.dp.toPx()))
+            }
+            val dot = if (selected) 11.dp.toPx() else 9.dp.toPx()
+            drawCircle(Color.Black.copy(alpha = 0.45f), dot + 1.5.dp.toPx(), at)
+            drawCircle(if (selected) Lc.primaryBlue else Color.White, dot, at)
+            drawCircle(Color.White, dot, at, style = Stroke(2.dp.toPx()))
+        }
     }
 }
 

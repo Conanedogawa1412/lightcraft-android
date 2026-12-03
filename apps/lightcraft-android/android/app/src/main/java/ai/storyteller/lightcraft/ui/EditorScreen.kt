@@ -1311,7 +1311,9 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
                     do {
                         // seen before the tool's overlay: two fingers are the photo's, and the overlay lets go
                         val ev = awaitPointerEvent(PointerEventPass.Initial)
-                        if (ev.changes.count { it.pressed } >= 2) {
+                        // Selective with a point picked: the pinch sizes the point (its overlay has it)
+                        val pointPinch = ed.tool == MainTool.RETOUCH && ed.retouch.pinchesPoint
+                        if (ev.changes.count { it.pressed } >= 2 && !pointPinch) {
                             val z0 = zoomAnim.value
                             val z1 = (z0 * ev.calculateZoom()).coerceIn(1f, maxZoom(size, ed.image, ed.info.width.toInt()))
                             val k = z1 / z0

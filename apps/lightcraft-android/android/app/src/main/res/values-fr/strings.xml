@@ -915,4 +915,12 @@
     <string name="rt_brush_hint">Peignez sur la photo</string>
     <string name="rt_erase_hint">Peignez pour effacer l’effet</string>
     <string name="rt_clear_effect">Effacer cet effet</string>
+    <!-- Retouch: Selective -->
+    <string name="rt_selective">Sélectif</string>
+    <string name="rt_brightness">Luminosité</string>
+    <string name="rt_contrast">Contraste</string>
+    <string name="rt_point">Point %1$d</string>
+    <string name="rt_selective_hint">Touchez la photo pour ajouter un point</string>
+    <string name="rt_point_hint">Glissez pour déplacer, pincez pour la taille</string>
+    <string name="rt_delete_point">Supprimer le point</string>
 </resources>
