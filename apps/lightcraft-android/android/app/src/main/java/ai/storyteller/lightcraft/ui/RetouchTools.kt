@@ -50,12 +50,14 @@ import kotlin.math.min
 /**
  * The Retouch category's tools, the row over the main tools while Retouch is open. Each works on
  * the photo itself (its overlay takes the finger) and keeps its work in the edit, non-destructive:
- * Red eye as the engine's red eye corrections, Brush as one mask per effect (its role names it), Selective as a mask per control point.
+ * Red eye as the engine's red eye corrections, Brush as one mask per effect (its role names it), Selective as a mask per control point,
+ * Face as a skin mask and an eyes mask made from the faces found.
  */
 enum class RetouchTool(@StringRes private val labelRes: Int, val icon: Glyph) {
     RED_EYE(R.string.rt_red_eye, MdIcon.RedEye),
     BRUSH(R.string.rt_brush, MdIcon.Brush),
-    SELECTIVE(R.string.rt_selective, MdIcon.Adjust);
+    SELECTIVE(R.string.rt_selective, MdIcon.Adjust),
+    FACE(R.string.rt_face, MdIcon.Face);
 
     /** Its name in the app's language, read when shown. */
     val label: String get() = tr(labelRes)
@@ -84,6 +86,9 @@ enum class PointControl(val key: String, @StringRes private val labelRes: Int, v
 
     val label: String get() = tr(labelRes)
 }
+
+/** Face's amounts (0..100), as the engine reads them back from the faces' masks. */
+class FaceAmounts(val smooth: Double, val light: Double, val eyes: Double)
 
 /** A red eye correction as the engine has it: the zone's centre (the photo's 0–1) and radii (fractions of the long edge). */
 class RedEyeMark(val x: Double, val y: Double, val rx: Double, val ry: Double, val darken: Double, val pet: Boolean)
@@ -123,6 +128,10 @@ class RetouchState {
     /** A pinch on the photo is the picked point's (its radius), not the photo's zoom. */
     val pinchesPoint: Boolean get() = tool == RetouchTool.SELECTIVE && selectedPoint != null
 
+    /** Face: the amounts of the faces' retouch (none: no face retouched), and how many faces the last detection found. */
+    var face by mutableStateOf<FaceAmounts?>(null)
+    var facesFound by mutableStateOf<Int?>(null)
+
     /** The masks the tools keep. */
     var masks by mutableStateOf<List<RetouchMask>>(emptyList())
 
@@ -158,6 +167,7 @@ class RetouchState {
             )
         }
         selectedPoint = selectedPoint?.takeIf { id -> masks.any { it.id == id } }
+        face = state.optJSONObject("face")?.let { FaceAmounts(it.optDouble("smooth", 0.0), it.optDouble("light", 0.0), it.optDouble("eyes", 0.0)) }
     }
 }
 
@@ -264,6 +274,7 @@ fun RetouchSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
         RetouchTool.RED_EYE -> RedEyeSheet(vm, ed, modifier)
         RetouchTool.BRUSH -> BrushSheet(vm, ed, modifier)
         RetouchTool.SELECTIVE -> SelectiveSheet(vm, ed, modifier)
+        RetouchTool.FACE -> FaceSheet(vm, ed, modifier)
         null -> {}
     }
 }
@@ -275,7 +286,8 @@ fun RetouchOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, im
         RetouchTool.RED_EYE -> RedEyeOverlay(vm, ed, geometry, imageSize, modifier)
         RetouchTool.BRUSH -> BrushOverlay(vm, ed, geometry, imageSize, modifier)
         RetouchTool.SELECTIVE -> SelectiveOverlay(vm, ed, geometry, imageSize, modifier)
-        null -> {}
+        // Face works from its panel: nothing to touch on the photo
+        RetouchTool.FACE, null -> {}
     }
 }
 
@@ -585,6 +597,53 @@ fun SelectiveOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, 
             drawCircle(Color.Black.copy(alpha = 0.45f), dot + 1.5.dp.toPx(), at)
             drawCircle(if (selected) Lc.primaryBlue else Color.White, dot, at)
             drawCircle(Color.White, dot, at, style = Stroke(2.dp.toPx()))
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Face
+
+/**
+ * Face's panel: Detect (the phone finds the faces, the engine makes their skin and eyes masks) and
+ * Remove; then smooth skin, brighten face and brighten eyes, each a slider over all the faces.
+ */
+@Composable
+fun FaceSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
+    val r = ed.retouch
+    val face = r.face
+    Column(modifier) {
+        LazyColumn(Modifier.sheetList(), contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp)) {
+            item(key = "buttons") {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PanelButton(tr(R.string.rt_detect), LcIcon.Auto, enabled = !r.busy, modifier = Modifier.weight(1f, fill = false)) { vm.detectFaces() }
+                    if (face != null) PanelIconButton(LcIcon.Trash, tr(R.string.rt_remove_face)) { vm.removeFaceRetouch() }
+                }
+            }
+            item(key = "hint") {
+                val found = r.facesFound
+                RetouchHint(
+                    when {
+                        face == null -> tr(R.string.rt_face_hint)
+                        found != null && found > 0 -> tr(R.string.rt_faces_found, found)
+                        else -> tr(R.string.rt_face_retouched)
+                    },
+                )
+            }
+            if (face != null) {
+                item(key = "smooth") {
+                    RetouchSlider(ed, "face.smooth", tr(R.string.rt_smooth_skin), 0.0, 100.0, 35.0, face.smooth, onSet = { vm.setFaceAmount("smooth", it) }, onDone = { vm.retouchSliderDone() })
+                }
+                item(key = "light") {
+                    RetouchSlider(ed, "face.light", tr(R.string.rt_face_light), 0.0, 100.0, 15.0, face.light, onSet = { vm.setFaceAmount("light", it) }, onDone = { vm.retouchSliderDone() })
+                }
+                item(key = "eyes") {
+                    RetouchSlider(ed, "face.eyes", tr(R.string.rt_bright_eyes), 0.0, 100.0, 25.0, face.eyes, onSet = { vm.setFaceAmount("eyes", it) }, onDone = { vm.retouchSliderDone() })
+                }
+            }
         }
     }
 }

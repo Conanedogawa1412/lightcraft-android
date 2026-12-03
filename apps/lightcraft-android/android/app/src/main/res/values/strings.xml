@@ -908,4 +908,16 @@
     <string name="rt_selective_hint">Tap the photo to add a point</string>
     <string name="rt_point_hint">Drag to move, pinch to resize</string>
     <string name="rt_delete_point">Delete point</string>
+    <!-- Retouch: Face -->
+    <string name="rt_face">Face</string>
+    <string name="rt_smooth_skin">Smooth skin</string>
+    <string name="rt_face_light">Brighten face</string>
+    <string name="rt_bright_eyes">Brighten eyes</string>
+    <string name="rt_face_hint">Tap Detect to find the faces</string>
+    <string name="rt_no_faces">No face found (faces must be upright)</string>
+    <string name="rt_faces_found">Faces retouched: %1$d</string>
+    <string name="rt_face_retouched">Faces retouched</string>
+    <string name="rt_remove_face">Remove face retouch</string>
+    <string name="rt_skin">Skin</string>
+    <string name="rt_eyes">Eyes</string>
 </resources>

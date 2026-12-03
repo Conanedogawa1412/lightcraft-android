@@ -3164,6 +3164,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         retouchLive("mask.adjust", JSONObject().put("id", mask.id.toLong()).put("values", JSONObject().put(effect.key, strength * effect.scale)))
     }
 
+    /**
+     * Face: find the faces (Android's own detector, on the phone) and give the engine their eyes: it
+     * makes the skin and eyes masks (one step), at the amounts already set or its defaults.
+     */
+    fun detectFaces() {
+        val ed = editor ?: return
+        val g = ed.geometry ?: return say(tr(R.string.rt_no_photo_yet))
+        val image = ed.image ?: return say(tr(R.string.rt_no_photo_yet))
+        val r = ed.retouch
+        if (r.busy) return
+        r.busy = true
+        val (input, scale) = faceInput(image)
+        val picture = IntSize(image.width, image.height)
+        viewModelScope.launch {
+            val faces = withContext(Dispatchers.Default) { findFaces(input, scale) }
+            r.busy = false
+            if (editor !== ed) return@launch
+            r.facesFound = faces.size
+            if (faces.isEmpty()) return@launch say(tr(R.string.rt_no_faces))
+            val map = PictureMap(g, picture)
+            val list = JSONArray(
+                faces.map { f ->
+                    val (lx, ly) = map.photo(f.left)
+                    val (rx, ry) = map.photo(f.right)
+                    JSONObject().put("eyes", JSONArray().put(JSONArray().put(lx).put(ly)).put(JSONArray().put(rx).put(ry)))
+                },
+            )
+            val params = JSONObject().put("faces", list).put("skinName", tr(R.string.rt_skin)).put("eyesName", tr(R.string.rt_eyes))
+            r.face?.let { params.put("smooth", it.smooth).put("light", it.light).put("eyes", it.eyes) }
+            edit(after = { refreshRetouch() }) { it.execute("face.retouch", params.toString()) }
+        }
+    }
+
+    /** Face: one of its amounts ([key]: smooth, light or eyes; 0..100), over all the faces. */
+    fun setFaceAmount(key: String, value: Double) {
+        val r = editor?.retouch ?: return
+        if (r.face == null) return
+        beginRetouchChange("Face")
+        retouchLive("face.retouch", JSONObject().put(key, value))
+    }
+
+    /** Face: take the faces' retouch off (their masks go). */
+    fun removeFaceRetouch() {
+        val r = editor?.retouch ?: return
+        r.facesFound = null
+        edit(after = { refreshRetouch() }) { it.execute("face.retouch", JSONObject().put("faces", JSONArray()).toString()) }
+    }
+
     /** Selective: a control point where the photo was tapped ([x], [y]: the photo's 0–1), picked. */
     fun addSelective(x: Double, y: Double) {
         val r = editor?.retouch ?: return

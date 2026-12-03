@@ -923,4 +923,16 @@
     <string name="rt_selective_hint">Touchez la photo pour ajouter un point</string>
     <string name="rt_point_hint">Glissez pour déplacer, pincez pour la taille</string>
     <string name="rt_delete_point">Supprimer le point</string>
+    <!-- Retouch: Face -->
+    <string name="rt_face">Visage</string>
+    <string name="rt_smooth_skin">Lisser la peau</string>
+    <string name="rt_face_light">Éclaircir le visage</string>
+    <string name="rt_bright_eyes">Éclaircir les yeux</string>
+    <string name="rt_face_hint">Touchez Détecter pour trouver les visages</string>
+    <string name="rt_no_faces">Aucun visage trouvé (il doit être droit)</string>
+    <string name="rt_faces_found">Visages retouchés : %1$d</string>
+    <string name="rt_face_retouched">Visages retouchés</string>
+    <string name="rt_remove_face">Retirer la retouche du visage</string>
+    <string name="rt_skin">Peau</string>
+    <string name="rt_eyes">Yeux</string>
 </resources>
