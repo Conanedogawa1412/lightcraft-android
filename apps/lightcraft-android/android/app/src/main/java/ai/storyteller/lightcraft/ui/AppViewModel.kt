@@ -1979,9 +1979,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The mask the view shows over the photo, as the masking options ask (none outside Masking). */
-    private fun viewMask(ed: EditorState): MaskOverlay? = ed.selectedMask.takeIf { ed.tool == MainTool.MASKING && ed.showMaskOverlay }
+    private fun viewMask(ed: EditorState): MaskOverlay? = (ed.selectedMask.takeIf { ed.tool == MainTool.MASKING && ed.showMaskOverlay } ?: brushArea(ed))
         // Color Overlay draws as the reference's does (the engine's `tint`)
         ?.let { MaskOverlay(it, if (maskOverlayMode == "color") "tint" else maskOverlayMode, maskOverlayColor.toUInt(), maskOverlayOpacity.toUByte()) }
+
+    /** Brush's painted area, while Brush shows it. */
+    private fun brushArea(ed: EditorState): UInt? {
+        val r = ed.retouch
+        if (ed.tool != MainTool.RETOUCH || r.tool != RetouchTool.BRUSH || !r.showArea) return null
+        return r.mask(r.brushEffect.role)?.id
+    }
 
     /**
      * Zoomed in, ask for the part of the photo on screen at the zoom (never past the photo's own
@@ -3104,7 +3111,64 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         retouchLive("redeye.update", JSONObject().put("index", i).put("darken", darken))
     }
 
-    fun redEyeDone() = endRetouchChange()
+    /** A Retouch slider let go. */
+    fun retouchSliderDone() = endRetouchChange()
+
+    /** Brush: paint [effect] next (its mask shown, if the area is). */
+    fun setBrushEffect(effect: BrushEffect) {
+        val r = editor?.retouch ?: return
+        r.brushEffect = effect
+        if (r.showArea) requestView()
+    }
+
+    fun setBrushEraser(on: Boolean) {
+        editor?.retouch?.eraser = on
+    }
+
+    /** Brush: the painted area tinted over the photo, or not. */
+    fun setBrushShowArea(on: Boolean) {
+        editor?.retouch?.showArea = on
+        requestView()
+    }
+
+    /**
+     * A brush stroke over [points] (the photo's 0–1) for the open effect: into its mask (made on the
+     * first stroke, at the strength the panel has), or out of it with the eraser (one step).
+     */
+    fun brushStroke(points: List<Pair<Double, Double>>) {
+        val r = editor?.retouch ?: return
+        if (points.isEmpty()) return
+        val effect = r.brushEffect
+        if (r.eraser && r.mask(effect.role) == null) return
+        val strength = r.brushStrength[effect] ?: 30.0
+        val params = JSONObject()
+            .put("role", effect.role)
+            .put("name", "${tr(R.string.rt_brush)} · ${effect.label}")
+            .put("values", JSONObject().put(effect.key, strength * effect.scale))
+            .put("points", JSONArray(points.map { (x, y) -> JSONArray().put(x).put(y) }))
+            .put("size", r.brushSize.toDouble())
+            .put("feather", 100.0 - r.brushHardness)
+            .put("erase", r.eraser)
+            .put("spread", true)
+        edit(after = { refreshRetouch() }) { it.execute("mask.brushStroke", params.toString()) }
+    }
+
+    /** Brush: the open effect's strength (−100..100), over all its painted area. */
+    fun setBrushStrength(strength: Double) {
+        val r = editor?.retouch ?: return
+        val effect = r.brushEffect
+        r.brushStrength = r.brushStrength + (effect to strength)
+        val mask = r.mask(effect.role) ?: return
+        beginRetouchChange("Brush")
+        retouchLive("mask.adjust", JSONObject().put("id", mask.id.toLong()).put("values", JSONObject().put(effect.key, strength * effect.scale)))
+    }
+
+    /** Brush: take the open effect off the photo (its mask goes). */
+    fun clearBrushEffect() {
+        val r = editor?.retouch ?: return
+        val mask = r.mask(r.brushEffect.role) ?: return
+        edit(after = { refreshRetouch() }) { it.execute("mask.delete", JSONObject().put("id", mask.id.toLong()).toString()) }
+    }
 
     /** A spot over [points] (the photo's 0–1): one point a round spot, more a brushed path. */
     fun addSpot(points: List<Pair<Double, Double>>) {

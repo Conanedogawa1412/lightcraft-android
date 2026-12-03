@@ -901,4 +901,18 @@
     <string name="rt_pet_eye">Yeux d’animal</string>
     <string name="rt_delete_eye">Supprimer l’œil</string>
     <string name="rt_no_photo_yet">La photo est en cours de chargement</string>
+    <!-- Retouch: Brush -->
+    <string name="rt_brush">Pinceau</string>
+    <string name="rt_exposure">Exposition</string>
+    <string name="rt_temperature">Température</string>
+    <string name="rt_saturation">Saturation</string>
+    <string name="rt_structure">Structure</string>
+    <string name="rt_strength">Force</string>
+    <string name="rt_size">Taille</string>
+    <string name="rt_hardness">Dureté</string>
+    <string name="rt_eraser">Gomme</string>
+    <string name="rt_show_area">Voir la zone</string>
+    <string name="rt_brush_hint">Peignez sur la photo</string>
+    <string name="rt_erase_hint">Peignez pour effacer l’effet</string>
+    <string name="rt_clear_effect">Effacer cet effet</string>
 </resources>

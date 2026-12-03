@@ -49,12 +49,27 @@ import kotlin.math.min
 /**
  * The Retouch category's tools, the row over the main tools while Retouch is open. Each works on
  * the photo itself (its overlay takes the finger) and keeps its work in the edit, non-destructive:
- * Red eye as the engine's red eye corrections.
+ * Red eye as the engine's red eye corrections, Brush as one mask per effect (its role names it).
  */
 enum class RetouchTool(@StringRes private val labelRes: Int, val icon: Glyph) {
-    RED_EYE(R.string.rt_red_eye, MdIcon.RedEye);
+    RED_EYE(R.string.rt_red_eye, MdIcon.RedEye),
+    BRUSH(R.string.rt_brush, MdIcon.Brush);
 
     /** Its name in the app's language, read when shown. */
+    val label: String get() = tr(labelRes)
+}
+
+/**
+ * An effect Brush paints: the engine's local adjustment [key], kept in the mask of role
+ * `brush.<key>`; the Strength slider (−100..100) times [scale] is the adjustment's value.
+ */
+enum class BrushEffect(val key: String, @StringRes private val labelRes: Int, val scale: Double) {
+    EXPOSURE("exposure", R.string.rt_exposure, 0.02),
+    TEMPERATURE("temp", R.string.rt_temperature, 1.0),
+    SATURATION("saturation", R.string.rt_saturation, 1.0),
+    STRUCTURE("clarity", R.string.rt_structure, 1.0);
+
+    val role: String get() = "brush.$key"
     val label: String get() = tr(labelRes)
 }
 
@@ -78,6 +93,14 @@ class RetouchState {
     var eyeZone by mutableFloatStateOf(0.03f)
     var eyeDarken by mutableFloatStateOf(60f)
     var pet by mutableStateOf(false)
+
+    /** Brush: the effect painted, the strength a new effect's mask gets, the brush, the eraser, the painted area shown. */
+    var brushEffect by mutableStateOf(BrushEffect.EXPOSURE)
+    var brushStrength by mutableStateOf<Map<BrushEffect, Double>>(emptyMap())
+    var brushSize by mutableFloatStateOf(0.06f)
+    var brushHardness by mutableFloatStateOf(50f)
+    var eraser by mutableStateOf(false)
+    var showArea by mutableStateOf(false)
 
     /** The masks the tools keep. */
     var masks by mutableStateOf<List<RetouchMask>>(emptyList())
@@ -217,6 +240,7 @@ fun RetouchHint(text: String) {
 fun RetouchSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
     when (ed.retouch.tool) {
         RetouchTool.RED_EYE -> RedEyeSheet(vm, ed, modifier)
+        RetouchTool.BRUSH -> BrushSheet(vm, ed, modifier)
         null -> {}
     }
 }
@@ -226,6 +250,7 @@ fun RetouchSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
 fun RetouchOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, imageSize: IntSize, modifier: Modifier) {
     when (ed.retouch.tool) {
         RetouchTool.RED_EYE -> RedEyeOverlay(vm, ed, geometry, imageSize, modifier)
+        RetouchTool.BRUSH -> BrushOverlay(vm, ed, geometry, imageSize, modifier)
         null -> {}
     }
 }
@@ -263,11 +288,11 @@ fun RedEyeSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
             item(key = "zone") {
                 // thousandths of the long edge
                 val zone = (eye?.rx ?: r.eyeZone.toDouble()) * 1000
-                RetouchSlider(ed, "redEye.zone", tr(R.string.rt_zone), 5.0, 80.0, 30.0, zone, onSet = { vm.setRedEyeZone(it / 1000) }, onDone = { vm.redEyeDone() })
+                RetouchSlider(ed, "redEye.zone", tr(R.string.rt_zone), 5.0, 80.0, 30.0, zone, onSet = { vm.setRedEyeZone(it / 1000) }, onDone = { vm.retouchSliderDone() })
             }
             item(key = "intensity") {
                 val darken = eye?.darken ?: r.eyeDarken.toDouble()
-                RetouchSlider(ed, "redEye.intensity", tr(R.string.rt_intensity), 0.0, 100.0, 60.0, darken, onSet = { vm.setRedEyeDarken(it) }, onDone = { vm.redEyeDone() })
+                RetouchSlider(ed, "redEye.intensity", tr(R.string.rt_intensity), 0.0, 100.0, 60.0, darken, onSet = { vm.setRedEyeDarken(it) }, onDone = { vm.retouchSliderDone() })
             }
         }
     }
@@ -317,6 +342,109 @@ fun RedEyeOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, ima
             drawCircle(Color.Black.copy(alpha = 0.35f), radius, at, style = Stroke(3.dp.toPx()))
             drawCircle(if (selected) Color.White else Color.White.copy(alpha = 0.6f), radius, at, style = Stroke(if (selected) 2.dp.toPx() else 1.5.dp.toPx()))
         }
+    }
+}
+
+// ------------------------------------------------------------------ Brush
+
+/**
+ * Brush's panel: the effect to paint (two rows of two), Eraser, Show area (the painted area tinted
+ * over the photo) and Clear; the effect's strength (its whole painted area at once), the brush's
+ * size and hardness.
+ */
+@Composable
+fun BrushSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
+    val r = ed.retouch
+    val effect = r.brushEffect
+    val mask = r.mask(effect.role)
+    Column(modifier) {
+        LazyColumn(Modifier.sheetList(), contentPadding = PaddingValues(top = 8.dp, bottom = 12.dp)) {
+            item(key = "effects") {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    BrushEffect.entries.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            pair.forEach { e ->
+                                PanelButton(e.label, active = e == effect, modifier = Modifier.weight(1f)) { vm.setBrushEffect(e) }
+                            }
+                        }
+                    }
+                }
+            }
+            item(key = "tools") {
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp).heightIn(min = 40.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PanelButton(tr(R.string.rt_eraser), active = r.eraser, modifier = Modifier.weight(1f, fill = false)) { vm.setBrushEraser(!r.eraser) }
+                    PanelButton(tr(R.string.rt_show_area), active = r.showArea, modifier = Modifier.weight(1f, fill = false)) { vm.setBrushShowArea(!r.showArea) }
+                    if (mask != null) PanelIconButton(LcIcon.Trash, tr(R.string.rt_clear_effect)) { vm.clearBrushEffect() }
+                }
+            }
+            item(key = "hint") { RetouchHint(tr(if (r.eraser) R.string.rt_erase_hint else R.string.rt_brush_hint)) }
+            item(key = "strength") {
+                val strength = mask?.let { it.value(effect.key) / effect.scale } ?: r.brushStrength[effect] ?: 30.0
+                RetouchSlider(ed, "brush.strength.${effect.key}", tr(R.string.rt_strength), -100.0, 100.0, 30.0, strength, centered = true, onSet = { vm.setBrushStrength(it) }, onDone = { vm.retouchSliderDone() })
+            }
+            item(key = "size") {
+                RetouchSlider(ed, "brush.size", tr(R.string.rt_size), 1.0, 30.0, 6.0, r.brushSize * 100.0, onSet = { r.brushSize = (it / 100).toFloat() }, onDone = { r.live = r.live - "brush.size" })
+            }
+            item(key = "hardness") {
+                RetouchSlider(ed, "brush.hardness", tr(R.string.rt_hardness), 0.0, 100.0, 50.0, r.brushHardness.toDouble(), onSet = { r.brushHardness = it.toFloat() }, onDone = { r.live = r.live - "brush.hardness" })
+            }
+        }
+    }
+}
+
+/**
+ * The finger's brush on the photo: one finger paints the open effect (or erases it) along its path,
+ * a tap leaves a dab; the brush's circle follows the finger. Two fingers move the photo.
+ */
+@Composable
+fun BrushOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, imageSize: IntSize, modifier: Modifier) {
+    val r = ed.retouch
+    var stroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    Canvas(
+        modifier.pointerInput(geometry, imageSize) {
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                val map = ViewMap(geometry, fittedRect(size, imageSize))
+                val path = mutableListOf(down.position)
+                stroke = path.toList()
+                val touch = touchKind(down.position) { path.add(it); stroke = path.toList() }
+                when (touch) {
+                    Touch.TAP -> vm.brushStroke(listOf(map.photo(down.position)))
+                    Touch.DRAG, Touch.HELD -> {
+                        followFinger(down.position) {
+                            if ((it - path.last()).getDistance() >= 2f) {
+                                path.add(it)
+                                stroke = path.toList()
+                            }
+                        }
+                        vm.brushStroke(path.map { map.photo(it) })
+                    }
+                    Touch.PHOTO -> {}
+                }
+                stroke = emptyList()
+            }
+        },
+    ) {
+        if (stroke.isEmpty()) return@Canvas
+        val map = ViewMap(geometry, fittedRect(IntSize(size.width.toInt(), size.height.toInt()), imageSize))
+        val radius = map.radius(r.brushSize.toDouble())
+        val tint = if (r.eraser) Color(0xFFFF5252) else Color.White
+        if (stroke.size > 1) {
+            val line = androidx.compose.ui.graphics.Path().apply {
+                moveTo(stroke[0].x, stroke[0].y)
+                stroke.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(line, tint.copy(alpha = 0.3f), style = Stroke(radius * 2, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        }
+        val at = stroke.last()
+        drawCircle(Color.Black.copy(alpha = 0.35f), radius, at, style = Stroke(3.dp.toPx()))
+        drawCircle(tint, radius, at, style = Stroke(1.5.dp.toPx()))
+        // the hard core: where the brush paints at full strength
+        drawCircle(tint.copy(alpha = 0.6f), radius * (0.2f + 0.8f * r.brushHardness / 100f), at, style = Stroke(1.dp.toPx()))
     }
 }
 

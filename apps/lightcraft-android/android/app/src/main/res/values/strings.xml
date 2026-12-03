@@ -886,4 +886,18 @@
     <string name="rt_pet_eye">Animal eyes</string>
     <string name="rt_delete_eye">Delete eye</string>
     <string name="rt_no_photo_yet">The photo is still loading</string>
+    <!-- Retouch: Brush -->
+    <string name="rt_brush">Brush</string>
+    <string name="rt_exposure">Exposure</string>
+    <string name="rt_temperature">Temperature</string>
+    <string name="rt_saturation">Saturation</string>
+    <string name="rt_structure">Structure</string>
+    <string name="rt_strength">Strength</string>
+    <string name="rt_size">Size</string>
+    <string name="rt_hardness">Hardness</string>
+    <string name="rt_eraser">Eraser</string>
+    <string name="rt_show_area">Show area</string>
+    <string name="rt_brush_hint">Paint over the photo</string>
+    <string name="rt_erase_hint">Paint to erase the effect</string>
+    <string name="rt_clear_effect">Clear this effect</string>
 </resources>
