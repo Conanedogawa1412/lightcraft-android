@@ -449,7 +449,7 @@ fun BrushOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, imag
                 stroke = path.toList()
                 val touch = touchKind(down.position) { path.add(it); stroke = path.toList() }
                 when (touch) {
-                    Touch.TAP -> vm.brushStroke(listOf(map.photo(down.position)))
+                    Touch.TAP -> vm.retouchBrushStroke(listOf(map.photo(down.position)))
                     Touch.DRAG, Touch.HELD -> {
                         followFinger(down.position) {
                             if ((it - path.last()).getDistance() >= 2f) {
@@ -457,7 +457,7 @@ fun BrushOverlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, imag
                                 stroke = path.toList()
                             }
                         }
-                        vm.brushStroke(path.map { map.photo(it) })
+                        vm.retouchBrushStroke(path.map { map.photo(it) })
                     }
                     Touch.PHOTO -> {}
                 }

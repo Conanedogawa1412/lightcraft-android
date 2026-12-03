@@ -3136,7 +3136,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * A brush stroke over [points] (the photo's 0–1) for the open effect: into its mask (made on the
      * first stroke, at the strength the panel has), or out of it with the eraser (one step).
      */
-    fun brushStroke(points: List<Pair<Double, Double>>) {
+    fun retouchBrushStroke(points: List<Pair<Double, Double>>) {
         val r = editor?.retouch ?: return
         if (points.isEmpty()) return
         val effect = r.brushEffect
