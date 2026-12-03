@@ -19,6 +19,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -401,7 +403,7 @@ private fun SidewaysEditor(vm: AppViewModel, ed: EditorState, createPreset: () -
 /** Sideways, the columns beside the panel (dp): the tools' (Masking's Cancel and Apply once it's a mode), and Edit's sections, Masking's or Actions'. */
 private fun sideColumnsWidth(ed: EditorState) = (if (ed.maskingMode) MODE_STRIP else 53.5f) + when (ed.tool) {
     MainTool.EDIT, MainTool.MASKING -> 55.5f
-    MainTool.ACTIONS -> 59.4f
+    MainTool.ACTIONS, MainTool.RETOUCH -> 59.4f
     else -> 0f
 }
 
@@ -489,6 +491,7 @@ private fun BottomArea(vm: AppViewModel, ed: EditorState, onRows: (Int) -> Unit)
             ed.tool == MainTool.EDIT -> if (section != null) SectionSheet(vm, ed, section, sheet)
             ed.tool == MainTool.PRESETS -> PresetsSheet(vm, ed, sheet)
             ed.tool == MainTool.REMOVE -> RemoveSheet(vm, ed, sheet)
+            ed.tool == MainTool.RETOUCH -> if (ed.retouch.tool != null) RetouchSheet(vm, ed, sheet)
         }
         }
     }
@@ -512,6 +515,7 @@ private fun BottomArea(vm: AppViewModel, ed: EditorState, onRows: (Int) -> Unit)
                             MainTool.EDIT -> SectionRow(vm, ed)
                             MainTool.ACTIONS -> ActionRow(vm, ed)
                             MainTool.MASKING -> MaskSectionRow(vm, ed)
+                            MainTool.RETOUCH -> RetouchRow(vm, ed)
                             else -> {}
                         }
                         // with a mask (or changes to discard), Masking is a mode: its Cancel and Apply where the tools were (the reference's)
@@ -548,6 +552,7 @@ private fun SideArea(vm: AppViewModel, ed: EditorState) {
                 ModeStrip(onCancel = vm::cancelCrop, onApply = vm::applyCrop)
             }
             ed.tool == MainTool.REMOVE -> RemoveSheet(vm, ed, panel)
+            ed.tool == MainTool.RETOUCH && ed.retouch.tool != null -> RetouchSheet(vm, ed, panel)
             profiles -> Row(panel) {
                 ProfilesSheet(vm, ed, Modifier.weight(1f).fillMaxHeight())
                 ModeStrip(onCancel = vm::cancelProfiles, onApply = vm::applyProfiles)
@@ -566,6 +571,15 @@ private fun SideArea(vm: AppViewModel, ed: EditorState) {
                 MaskSection.entries.forEach { s ->
                     ToolButton(s.icon, s.label, showLabel = true, selected = ed.maskSection == s.name.lowercase(), column = true, modifier = Modifier.size(width = 53.5.dp, height = 68.1.dp)) {
                         vm.selectMaskSection(s.name.lowercase())
+                    }
+                }
+            }
+        }
+        if (ed.tool == MainTool.RETOUCH) {
+            Column(Modifier.padding(start = 2.dp).width(57.4.dp).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                RetouchTool.entries.forEach { t ->
+                    ToolButton(t.icon, t.label, showLabel = true, selected = ed.retouch.tool == t, column = true, modifier = Modifier.size(width = 57.4.dp, height = 68.1.dp)) {
+                        vm.selectRetouchTool(t)
                     }
                 }
             }
@@ -613,7 +627,7 @@ private fun SideArea(vm: AppViewModel, ed: EditorState) {
             Modifier.width(53.5.dp).fillMaxHeight().then(if (labels) Modifier else Modifier.drawBehind { drawRect(Lc.toolRowsHairline, size = Size(1.dp.toPx(), size.height)) }),
             verticalArrangement = Arrangement.Top,
         ) {
-            Column(if (labels) Modifier.clip(RoundedCornerShape(4.dp)).background(Lc.toolRows) else Modifier) {
+            Column((if (labels) Modifier.clip(RoundedCornerShape(4.dp)).background(Lc.toolRows) else Modifier).verticalScroll(rememberScrollState())) {
                 MainTool.entries.forEach { t ->
                     ToolButton(t.icon, t.label, showLabel = labels, selected = ed.tool == t, primary = true, column = true, modifier = Modifier.size(width = 53.5.dp, height = if (labels) 68.1.dp else 53.5.dp)) {
                         vm.selectTool(t)
@@ -970,7 +984,7 @@ private val ToolRipple = RippleConfiguration(color = Lc.toolPress, rippleAlpha =
  * second.
  */
 @Composable
-private fun ToolButton(
+fun ToolButton(
     icon: Glyph,
     label: String,
     showLabel: Boolean,
@@ -1075,31 +1089,29 @@ private fun ToolDivider(column: Boolean) {
 
 /**
  * The tools, centred; labelled (68 dp) until one is open (53.5 dp), as the reference app's. Labelled,
- * the tools share the row in cells of one width (56 to 72 dp), so a longer name in another language
- * has room; on a screen too narrow for that the row scrolls.
+ * the tools share the row in cells of one width (52 to 72 dp), so a longer name in another language
+ * has room; on a screen too narrow for that the row scrolls (as the icons alone do, one tool open).
  */
 @Composable
 private fun ToolRow(vm: AppViewModel, ed: EditorState) {
     val labels = ed.tool == null
     if (labels) {
         Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 2.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-            EqualCellsRow(MainTool.entries, minCell = 56.dp, maxCell = 72.dp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Lc.toolRows).height(68.1.dp)) { t, cell ->
+            EqualCellsRow(MainTool.entries, minCell = 52.dp, maxCell = 72.dp, modifier = Modifier.clip(RoundedCornerShape(4.dp)).background(Lc.toolRows).height(68.1.dp)) { t, cell ->
                 ToolButton(t.icon, t.label, showLabel = true, selected = false, primary = true, modifier = cell) { vm.selectTool(t) }
             }
         }
         return
     }
     // the reference's hairline runs along the tools' top, half a dp in
-    Row(
+    Box(
         Modifier
             .fillMaxWidth()
             .drawBehind { drawRect(Lc.toolRowsHairline, Offset(0.5.dp.toPx(), 0.5.dp.toPx()), Size(size.width - 1.dp.toPx(), 1.dp.toPx())) }
-            .padding(bottom = 7.8.dp)
-            .height(53.5.dp),
-        horizontalArrangement = Arrangement.Center,
+            .padding(bottom = 7.8.dp),
     ) {
-        MainTool.entries.forEach { t ->
-            ToolButton(t.icon, t.label, showLabel = false, selected = ed.tool == t, primary = true, modifier = Modifier.width(53.5.dp).fillMaxHeight()) { vm.selectTool(t) }
+        EqualCellsRow(MainTool.entries, minCell = 48.dp, maxCell = 53.5.dp, modifier = Modifier.height(53.5.dp)) { t, cell ->
+            ToolButton(t.icon, t.label, showLabel = false, selected = ed.tool == t, primary = true, modifier = cell) { vm.selectTool(t) }
         }
     }
 }
@@ -1250,17 +1262,18 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
     val target = ed.targeting
     val targeting = target != null && ed.tool == MainTool.EDIT &&
         ((target == "curve" && curving) || (target != "curve" && ed.section == EditSection.COLOR && ed.sub == "mix"))
-    val cropping = ed.tool == MainTool.CROP || ed.tool == MainTool.REMOVE || (ed.tool == MainTool.MASKING && ed.selectedMask != null) || curving || targeting
+    val retouching = ed.tool == MainTool.RETOUCH && ed.retouch.tool != null
+    val cropping = ed.tool == MainTool.CROP || ed.tool == MainTool.REMOVE || retouching || (ed.tool == MainTool.MASKING && ed.selectedMask != null) || curving || targeting
     // a sideways swipe opens the next photo only where the reference allows it: not in Presets,
     // Profiles, Masking, Remove or Crop (there a slip of the finger shouldn't leave the photo)
     val swipeable = when (ed.tool) {
-        MainTool.PRESETS, MainTool.MASKING, MainTool.REMOVE, MainTool.CROP -> false
+        MainTool.PRESETS, MainTool.MASKING, MainTool.REMOVE, MainTool.CROP, MainTool.RETOUCH -> false
         MainTool.EDIT -> ed.section != EditSection.PROFILES
         else -> true
     }
     // Masking and Remove keep the reference's "free scroll": one finger is the tool's, two move and
     // zoom the photo, which may then be dragged well past its edges (even unzoomed, from under a panel)
-    val freeScroll = ed.tool == MainTool.MASKING || ed.tool == MainTool.REMOVE
+    val freeScroll = ed.tool == MainTool.MASKING || ed.tool == MainTool.REMOVE || retouching
     LaunchedEffect(cropping, freeScroll) {
         if (cropping && !freeScroll) {
             zoomAnim.snapTo(1f)
@@ -1511,7 +1524,7 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
             if (slow) CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp), color = Lc.highlight, trackColor = Lc.divider)
         }
         // the reference's: 300 x 94 dp at the top left, under the top bar; not while cropping, masking or removing
-        val histogramShown = vm.viewOverlay == "histogram" && ed.tool != MainTool.CROP && ed.tool != MainTool.MASKING && ed.tool != MainTool.REMOVE
+        val histogramShown = vm.viewOverlay == "histogram" && ed.tool != MainTool.CROP && ed.tool != MainTool.MASKING && ed.tool != MainTool.REMOVE && !retouching
         if (histogramShown) {
             ed.histogram?.let {
                 HistogramView(it, Modifier.align(Alignment.TopStart).padding(start = 16.dp, end = 16.dp, top = 56.dp).widthIn(max = 300.dp).fillMaxWidth().height(94.dp))
@@ -1536,6 +1549,9 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
         }
         if (ed.tool == MainTool.REMOVE && !ed.showingCropView && geometry != null && image != null) {
             RemoveOverlay(vm, ed, geometry, IntSize(image.width, image.height), Modifier.fillMaxSize().then(onPhoto))
+        }
+        if (retouching && !ed.showingCropView && geometry != null && image != null) {
+            RetouchOverlay(vm, ed, geometry, IntSize(image.width, image.height), Modifier.fillMaxSize().then(onPhoto))
         }
         // Guided Upright: its guides on the photo without its crop, and a finger to draw more
         if (ed.tool == MainTool.CROP && ed.cropTab == "geometry" && ed.state?.upright == "guided" && ed.showingCropView && image != null) {

@@ -889,4 +889,16 @@
     <string name="engine_reset_to_open">Revenir à l’ouverture</string>
     <string name="engine_camera_local_tone">Tonalité locale de l’appareil</string>
     <string name="engine_remove_hot_pixels">Supprimer les pixels chauds</string>
+    <!-- Retouch: the tools of the Retouch category, and Red eye -->
+    <string name="tool_retouch">Retouche</string>
+    <string name="rt_red_eye">Yeux rouges</string>
+    <string name="rt_detect">Détecter</string>
+    <string name="rt_red_eye_hint">Touchez un œil pour le corriger</string>
+    <string name="rt_no_eyes_found">Aucun œil trouvé : touchez chaque œil</string>
+    <string name="rt_eyes_corrected">Yeux corrigés : %1$d</string>
+    <string name="rt_zone">Zone</string>
+    <string name="rt_intensity">Intensité</string>
+    <string name="rt_pet_eye">Yeux d’animal</string>
+    <string name="rt_delete_eye">Supprimer l’œil</string>
+    <string name="rt_no_photo_yet">La photo est en cours de chargement</string>
 </resources>

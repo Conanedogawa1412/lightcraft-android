@@ -874,4 +874,16 @@
     <string name="engine_reset_to_open">Reset to Open</string>
     <string name="engine_camera_local_tone">Camera Local Tone</string>
     <string name="engine_remove_hot_pixels">Remove Hot Pixels</string>
+    <!-- Retouch: the tools of the Retouch category, and Red eye -->
+    <string name="tool_retouch">Retouch</string>
+    <string name="rt_red_eye">Red eye</string>
+    <string name="rt_detect">Detect</string>
+    <string name="rt_red_eye_hint">Tap an eye to correct it</string>
+    <string name="rt_no_eyes_found">No eyes found: tap each eye</string>
+    <string name="rt_eyes_corrected">Eyes corrected: %1$d</string>
+    <string name="rt_zone">Zone</string>
+    <string name="rt_intensity">Intensity</string>
+    <string name="rt_pet_eye">Animal eyes</string>
+    <string name="rt_delete_eye">Delete eye</string>
+    <string name="rt_no_photo_yet">The photo is still loading</string>
 </resources>

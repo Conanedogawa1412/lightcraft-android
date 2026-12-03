@@ -52,6 +52,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +79,7 @@ enum class MainTool(@StringRes private val labelRes: Int, val icon: Glyph) {
     PRESETS(R.string.tool_presets, LcIcon.ToolPresets),
     CROP(R.string.tool_crop, MdIcon.CropRotate),
     EDIT(R.string.tool_edit, LcIcon.Sliders),
+    RETOUCH(R.string.tool_retouch, MdIcon.AutoAwesome),
     MASKING(R.string.tool_masking, LcIcon.ToolMasking),
     REMOVE(R.string.tool_remove, LcIcon.ToolRemove);
 
@@ -212,6 +214,9 @@ class EditorState(val photoId: ULong, info: PhotoInfo, val device: DeviceOrigin?
     // the reference's brush defaults: fully feathered, half flow
     var maskBrushFeather by mutableFloatStateOf(100f)
     var maskBrushFlow by mutableFloatStateOf(50f)
+
+    /** Retouch: its open tool and what its tools show (red eyes, the masks they keep). */
+    val retouch = RetouchState()
 
     /** The mask tinted over the photo (the top bar's toggle). */
     var showMaskOverlay by mutableStateOf(false)
@@ -2162,6 +2167,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             requestView()
             return
         }
+        if (tool == MainTool.RETOUCH) {
+            ed.tool = if (ed.tool == tool) null else tool
+            ed.retouch.tool = null
+            ed.retouch.live = emptyMap()
+            if (ed.tool == tool) refreshRetouch()
+            requestView()
+            return
+        }
         if (tool == MainTool.REMOVE) {
             ed.tool = if (ed.tool == tool) null else tool
             ed.selectedSpot = null
@@ -2936,6 +2949,163 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setConstrainCrop(on: Boolean) =
         cropCommand("develop.merge", JSONObject().put("settings", JSONObject().put("geometry", JSONObject().put("constrain_crop", on))).put("label", "Constrain Crop"))
 
+    // ------------------------------------------------------------------ Retouch
+
+    /** Retouch's tool [tool]: opens it (again: closes it, back to the category's row). */
+    fun selectRetouchTool(tool: RetouchTool) {
+        val ed = editor ?: return
+        val r = ed.retouch
+        r.tool = if (r.tool == tool) null else tool
+        r.selectedEye = null
+        r.live = emptyMap()
+        refreshRetouch()
+        requestView()
+    }
+
+    /** Read what the Retouch tools show again, and the view ↔ photo map ([selectLastEye]: pick the newest red eye; then [after]). */
+    private fun refreshRetouch(selectLastEye: Boolean = false, after: (() -> Unit)? = null) {
+        val ed = editor ?: return
+        val e = engine ?: return
+        viewModelScope.launch {
+            runCatching { e.command { execute("retouch.state", "{}") to viewGeometry(ed.photoId) } }
+                .onSuccess { (state, g) ->
+                    ed.geometry = g
+                    ed.retouch.read(JSONObject(state))
+                    if (selectLastEye) ed.retouch.selectedEye = ed.retouch.redEyes.lastIndex.takeIf { it >= 0 }
+                }
+            after?.invoke()
+        }
+    }
+
+    /** A Retouch slider begins to move: one undo step until it's let go. */
+    private fun beginRetouchChange(label: String) {
+        val ed = editor ?: return
+        val e = engine ?: return
+        if (ed.adjusting == "retouch") return
+        ed.adjusting = "retouch"
+        viewModelScope.launch { runCatching { e.command { beginAdjustment(label) } } }
+    }
+
+    /** A Retouch slider let go: the step ends, the tools read the photo again. */
+    private fun endRetouchChange() {
+        val ed = editor ?: return
+        val e = engine ?: return
+        if (ed.adjusting != "retouch") {
+            ed.retouch.live = emptyMap()
+            return
+        }
+        ed.adjusting = null
+        viewModelScope.launch {
+            runCatching { e.command { endAdjustment(); snapshot(ed.photoId) } }.onSuccess { ed.update(it) }
+            refreshRetouch(after = { ed.retouch.live = emptyMap() })
+            requestView()
+        }
+    }
+
+    /** A Retouch command while a slider moves (inside its step): the view follows in draft. */
+    private fun retouchLive(command: String, params: JSONObject) {
+        val e = engine ?: return
+        viewModelScope.launch {
+            runCatching { e.command { execute(command, params.toString()) } }.onSuccess { requestView(draft = true) }
+        }
+    }
+
+    private fun redEyeParams(x: Double, y: Double, rx: Double, ry: Double, r: RetouchState) =
+        JSONObject().put("center", JSONArray().put(x).put(y)).put("rx", rx).put("ry", ry).put("darken", r.eyeDarken.toDouble()).put("pet", r.pet)
+
+    /** A red eye corrected where the photo was tapped (its point, the photo's 0–1): the zone and intensity the panel has. */
+    fun addRedEye(x: Double, y: Double) {
+        val ed = editor ?: return
+        val r = ed.retouch
+        val z = r.eyeZone.toDouble()
+        val params = redEyeParams(x, y, z, z, r)
+        edit(after = { refreshRetouch(selectLastEye = true) }) { it.execute("redeye.add", params.toString()) }
+    }
+
+    /**
+     * Find the faces' eyes on the photo (Android's own detector, on the phone) and correct each one
+     * not corrected yet, in one step. Upright faces only; anything missed is a tap away.
+     */
+    fun detectRedEyes() {
+        val ed = editor ?: return
+        val g = ed.geometry ?: return say(tr(R.string.rt_no_photo_yet))
+        val image = ed.image ?: return say(tr(R.string.rt_no_photo_yet))
+        val r = ed.retouch
+        if (r.busy) return
+        r.busy = true
+        val (input, scale) = faceInput(image)
+        val picture = IntSize(image.width, image.height)
+        viewModelScope.launch {
+            val faces = withContext(Dispatchers.Default) { findFaces(input, scale) }
+            r.busy = false
+            if (editor !== ed) return@launch
+            val map = PictureMap(g, picture)
+            // each eye's zone a little wider than its iris
+            val eyes = faces.flatMap { f -> listOf(f.left, f.right).map { map.photo(it) to map.size(0.3f * f.eyesDistance) } }
+            val fresh = eyes.filter { (p, _) -> r.redEyes.none { e -> hypot(e.x - p.first, e.y - p.second) < max(e.rx, 0.01) } }
+            if (eyes.isEmpty()) return@launch say(tr(R.string.rt_no_eyes_found))
+            if (fresh.isEmpty()) return@launch
+            edit(after = { refreshRetouch(selectLastEye = true) }) { s ->
+                s.beginAdjustment("Red Eye")
+                try {
+                    fresh.forEach { (p, zone) -> s.execute("redeye.add", redEyeParams(p.first, p.second, zone, zone * 0.8, r).toString()) }
+                } finally {
+                    s.endAdjustment()
+                }
+            }
+        }
+    }
+
+    /** Pick red eye correction [index]: the panel's sliders become its zone and intensity. */
+    fun selectRedEye(index: Int) {
+        val r = editor?.retouch ?: return
+        r.selectedEye = if (r.selectedEye == index) null else index
+    }
+
+    /** The picked red eye correction moved to [x], [y] (the photo's 0–1). */
+    fun moveRedEye(x: Double, y: Double) {
+        val r = editor?.retouch ?: return
+        val i = r.selectedEye ?: return
+        val params = JSONObject().put("index", i).put("center", JSONArray().put(x).put(y))
+        edit(after = { refreshRetouch() }) { it.execute("redeye.update", params.toString()) }
+    }
+
+    /** Animal eyes (a flash's glow, any colour, in a pet's eyes) for the picked correction and the next ones. */
+    fun setRedEyePet(on: Boolean) {
+        val r = editor?.retouch ?: return
+        r.pet = on
+        val i = r.selectedEye ?: return
+        edit(after = { refreshRetouch() }) { it.execute("redeye.update", JSONObject().put("index", i).put("pet", on).toString()) }
+    }
+
+    /** Delete the picked red eye correction. */
+    fun deleteRedEye() {
+        val r = editor?.retouch ?: return
+        val i = r.selectedEye ?: return
+        r.selectedEye = null
+        edit(after = { refreshRetouch() }) { it.execute("redeye.delete", JSONObject().put("index", i).toString()) }
+    }
+
+    /** The zone (a fraction of the long edge) of the picked correction, and of the next ones. */
+    fun setRedEyeZone(zone: Double) {
+        val r = editor?.retouch ?: return
+        r.eyeZone = zone.toFloat()
+        val i = r.selectedEye ?: return
+        beginRetouchChange("Red Eye")
+        retouchLive("redeye.update", JSONObject().put("index", i).put("size", zone))
+    }
+
+    /** The intensity (0..100: how far the pupil is darkened) of the picked correction, and of the next ones. */
+    fun setRedEyeDarken(darken: Double) {
+        val r = editor?.retouch ?: return
+        r.eyeDarken = darken.toFloat()
+        val i = r.selectedEye ?: return
+        beginRetouchChange("Red Eye")
+        retouchLive("redeye.update", JSONObject().put("index", i).put("darken", darken))
+    }
+
+    fun redEyeDone() = endRetouchChange()
+
     /** A spot over [points] (the photo's 0–1): one point a round spot, more a brushed path. */
     fun addSpot(points: List<Pair<Double, Double>>) {
         val ed = editor ?: return
@@ -3081,6 +3251,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (ed.tool) {
             MainTool.MASKING -> refreshMasks()
             MainTool.REMOVE -> refreshSpots()
+            MainTool.RETOUCH -> refreshRetouch()
             else -> {}
         }
     }
@@ -3474,6 +3645,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (editor?.tool) {
             MainTool.MASKING -> refreshMasks()
             MainTool.REMOVE -> refreshSpots()
+            MainTool.RETOUCH -> refreshRetouch()
             MainTool.CROP -> refreshCrop()
             else -> {}
         }
