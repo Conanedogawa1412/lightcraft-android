@@ -1,0 +1,5 @@
+* New Retouch tools, all offline and non-destructive:
+* Red eye: Detect finds the eyes, or tap each one; zone, intensity, animal eyes
+* Brush: paint exposure, temperature, saturation or structure; size, hardness, eraser, show area
+* Selective: control points with their own brightness, contrast, saturation and structure; pinch to resize
+* Face: smooth skin, brighten face, brighten eyes on the faces found
