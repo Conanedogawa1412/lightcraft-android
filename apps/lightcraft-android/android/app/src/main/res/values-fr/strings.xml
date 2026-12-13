@@ -71,7 +71,7 @@
     <string name="change_or_clear_it_with_the_filter_button_above">Modifiez-le ou effacez-le avec le bouton de filtre ci-dessus.</string>
     <string name="change_permissions">Modifier les autorisations</string>
     <string name="choose_a_graphic">Choisir une image</string>
-    <string name="choose_preset">Choisir un paramètre prédéfini</string>
+    <string name="choose_preset">Choisir un préréglage</string>
     <string name="chromatic_aberration">Aberration chromatique</string>
     <string name="clarity">Clarté</string>
     <string name="clear">Effacer</string>
@@ -110,7 +110,7 @@
     <string name="create_folder">Créer un dossier</string>
     <string name="create_new_mask">Créer un masque</string>
     <string name="create_new_mask_2">Créer un masque</string>
-    <string name="create_preset">Créer un paramètre prédéfini</string>
+    <string name="create_preset">Créer un préréglage</string>
     <string name="create_version">Créer une version</string>
     <string name="crop">Recadrage</string>
     <string name="cross_fade">Fondu enchaîné</string>
@@ -132,7 +132,7 @@
     <string name="delete">SUPPRIMER</string>
     <string name="delete_2">Supprimer</string>
     <string name="delete_folder">Supprimer le dossier</string>
-    <string name="delete_preset">Supprimer le paramètre prédéfini</string>
+    <string name="delete_preset">Supprimer le préréglage</string>
     <string name="deleted">Supprimées</string>
     <string name="deleted_permanently">Supprimées définitivement</string>
     <string name="deletion_complete">Suppression terminée</string>
@@ -228,7 +228,7 @@
     <string name="import_failed_the_selected_files_couldn_t_be_rea">Échec de l’importation : impossible de lire les fichiers sélectionnés</string>
     <string name="import_into_lightcraft">Importer dans LightCraft</string>
     <string name="import_label">Importer</string>
-    <string name="import_presets">Importer des paramètres prédéfinis</string>
+    <string name="import_presets">Importer des préréglages</string>
     <string name="import_profiles">Importer des profils</string>
     <string name="include_border">Inclure une bordure</string>
     <string name="include_metadata">Inclure les métadonnées</string>
@@ -271,7 +271,7 @@
     <string name="low">Faible</string>
     <string name="luminance">Luminance</string>
     <string name="luminance_range">Plage de luminance</string>
-    <string name="manage_presets">Gérer les paramètres prédéfinis</string>
+    <string name="manage_presets">Gérer les préréglages</string>
     <string name="manage_profiles">Gérer les profils</string>
     <string name="manual">Manuel</string>
     <string name="manual_transforms">Transformations manuelles</string>
@@ -299,8 +299,8 @@
     <string name="name">Nom</string>
     <string name="named">Nommées</string>
     <string name="new_album">Nouvel album</string>
-    <string name="new_preset">Nouveau paramètre prédéfini</string>
-    <string name="new_preset_group">Nouveau groupe de paramètres prédéfinis</string>
+    <string name="new_preset">Nouveau préréglage</string>
+    <string name="new_preset_group">Nouveau groupe de préréglages</string>
     <string name="new_source">Nouvelle source</string>
     <string name="no_access_to_photos">Aucun accès aux photos</string>
     <string name="no_albums_yet">Aucun album pour l’instant</string>
@@ -316,9 +316,9 @@
     <string name="no_photos_found">Aucune photo trouvée</string>
     <string name="no_photos_in_lightcraft_yet">Aucune photo dans LightCraft pour l’instant.</string>
     <string name="no_photos_match_the_filter">Aucune photo ne correspond au filtre.</string>
-    <string name="no_presets">Aucun paramètre prédéfini</string>
-    <string name="no_presets_imported_the_files_aren_t_presets">Aucun paramètre prédéfini importé : ces fichiers n’en sont pas</string>
-    <string name="no_presets_yet">Aucun paramètre prédéfini pour l’instant</string>
+    <string name="no_presets">Aucun préréglage</string>
+    <string name="no_presets_imported_the_files_aren_t_presets">Aucun préréglage importé : ces fichiers n’en sont pas</string>
+    <string name="no_presets_yet">Aucun préréglage pour l’instant</string>
     <string name="no_profiles_imported_the_files_aren_t_cube_looks">Aucun profil importé : ces fichiers ne sont pas des rendus .cube</string>
     <string name="no_stars">Aucune étoile</string>
     <string name="no_title">Aucun titre</string>
@@ -367,13 +367,13 @@
     <string name="point_curve">Courbe de points</string>
     <string name="portrait">Portrait</string>
     <string name="preferences">Préférences</string>
-    <string name="preset">Paramètre prédéfini</string>
-    <string name="preset_deleted">Paramètre prédéfini supprimé</string>
-    <string name="preset_group">Groupe de paramètres prédéfinis</string>
-    <string name="preset_groups">Groupes de paramètres prédéfinis</string>
-    <string name="preset_name">Nom du paramètre prédéfini</string>
-    <string name="preset_updated">Paramètre prédéfini mis à jour</string>
-    <string name="presets">Paramètres prédéfinis</string>
+    <string name="preset">Préréglage</string>
+    <string name="preset_deleted">Préréglage supprimé</string>
+    <string name="preset_group">Groupe de préréglages</string>
+    <string name="preset_groups">Groupes de préréglages</string>
+    <string name="preset_name">Nom du préréglage</string>
+    <string name="preset_updated">Préréglage mis à jour</string>
+    <string name="presets">Préréglages</string>
     <string name="preview">Aperçu</string>
     <string name="preview_tap_where_the_watermark_goes">Aperçu : touchez l’endroit où placer le filigrane</string>
     <string name="profile">Profil</string>
@@ -407,7 +407,7 @@
     <string name="rename">Renommer</string>
     <string name="rename_album">Renommer l’album</string>
     <string name="rename_folder">Renommer le dossier</string>
-    <string name="rename_preset">Renommer le paramètre prédéfini</string>
+    <string name="rename_preset">Renommer le préréglage</string>
     <string name="rename_version">Renommer la version</string>
     <string name="render_with_the_gpu">Rendu avec le GPU</string>
     <string name="rendering">Rendu</string>
@@ -529,7 +529,7 @@
     <string name="unflag">Retirer le marqueur</string>
     <string name="unflagged">Sans marqueur</string>
     <string name="unknown_date">Date inconnue</string>
-    <string name="untitled_preset">Paramètre prédéfini sans titre</string>
+    <string name="untitled_preset">Préréglage sans titre</string>
     <string name="update_with_current_settings">Mettre à jour avec les réglages actuels</string>
     <string name="version">Version</string>
     <string name="version_created">Version créée</string>
@@ -607,9 +607,9 @@
     <string name="msg_library_demo">Impossible d’ouvrir la bibliothèque : voici la démo (rien n’est enregistré) : %1$s</string>
     <string name="msg_lightcraft_cant_read">LightCraft ne peut pas la lire</string>
     <string name="msg_moved_to">Déplacée vers %1$s</string>
-    <string name="msg_preset_applied">Paramètre prédéfini : %1$s</string>
-    <string name="msg_preset_created">Paramètre prédéfini « %1$s » créé</string>
-    <string name="msg_preset_saved">Paramètre prédéfini « %1$s » enregistré</string>
+    <string name="msg_preset_applied">Préréglage : %1$s</string>
+    <string name="msg_preset_created">Préréglage « %1$s » créé</string>
+    <string name="msg_preset_saved">Préréglage « %1$s » enregistré</string>
     <string name="msg_removed_file">%1$s supprimée</string>
     <string name="msg_removed_from">Retirées de %1$s</string>
     <string name="msg_saved_export">%1$s (%2$s×%3$s) enregistrée dans Pictures/LightCraft</string>
@@ -656,9 +656,9 @@
         <item quantity="other">%d dossiers</item>
     </plurals>
     <plurals name="n_presets">
-        <item quantity="one">%d paramètre prédéfini</item>
-        <item quantity="many">%d paramètres prédéfinis</item>
-        <item quantity="other">%d paramètres prédéfinis</item>
+        <item quantity="one">%d préréglage</item>
+        <item quantity="many">%d préréglages</item>
+        <item quantity="other">%d préréglages</item>
     </plurals>
     <plurals name="n_profiles">
         <item quantity="one">%d profil</item>
