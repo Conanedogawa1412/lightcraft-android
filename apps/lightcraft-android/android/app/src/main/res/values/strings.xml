@@ -867,4 +867,7 @@
     <string name="engine_reset_to_open">Reset to Open</string>
     <string name="engine_camera_local_tone">Camera Local Tone</string>
     <string name="engine_remove_hot_pixels">Remove Hot Pixels</string>
+    <!-- Short names for the editor's tool rows (a cell of about 64 dp) -->
+    <string name="tool_presets">Presets</string>
+    <string name="tool_fix_angle">Fix angle</string>
 </resources>

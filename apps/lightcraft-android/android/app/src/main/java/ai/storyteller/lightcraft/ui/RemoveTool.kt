@@ -369,7 +369,7 @@ fun RemoveSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
                         slider(Modifier.padding(top = 12.dp))
                     }
                 } else {
-                    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp)) {
                         RemoveModeButton(mode) { vm.setRemoveMode(it) }
                         slider(Modifier.weight(1f).padding(start = 4.dp))
                     }
@@ -396,7 +396,7 @@ fun RemoveSheet(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
 private fun RemoveModeButton(mode: String, pill: Boolean = false, modifier: Modifier = Modifier, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val (_, label, icon) = removeModes.firstOrNull { it.first == mode } ?: removeModes.first()
-    Column(modifier.then(if (pill) Modifier else Modifier.width(40.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.then(if (pill) Modifier else Modifier.width(56.dp)), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             Box(
                 Modifier
@@ -450,7 +450,7 @@ private fun RemoveModeButton(mode: String, pill: Boolean = false, modifier: Modi
                 }
             }
         }
-        if (!pill) Text(label, color = Lc.panelText, fontFamily = Inter, fontWeight = FontWeight.SemiBold, fontSize = 10.sp, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 9.dp).wrapContentWidth(unbounded = true))
+        if (!pill) FitText(label, color = Lc.panelText, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(top = 9.dp))
     }
 }
 

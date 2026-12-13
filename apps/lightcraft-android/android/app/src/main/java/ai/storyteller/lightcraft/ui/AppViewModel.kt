@@ -73,13 +73,13 @@ class UiMessage(val text: String, val actionLabel: String? = null, val action: (
  * The editor's main tools along the bottom, the reference app's row. Labelled, a tool is as wide as
  * the reference's (its label and 17.5 dp, at least 53.5 dp), so they land on its bounds.
  */
-enum class MainTool(@StringRes private val labelRes: Int, val icon: Glyph, val labelledWidth: Float = 53.5f) {
+enum class MainTool(@StringRes private val labelRes: Int, val icon: Glyph) {
     ACTIONS(R.string.actions, MdIcon.AutoFixHigh),
-    PRESETS(R.string.presets, LcIcon.ToolPresets),
+    PRESETS(R.string.tool_presets, LcIcon.ToolPresets),
     CROP(R.string.crop, MdIcon.CropRotate),
     EDIT(R.string.edit, LcIcon.Sliders),
-    MASKING(R.string.masking, LcIcon.ToolMasking, 55.9f),
-    REMOVE(R.string.remove, LcIcon.ToolRemove, 55.4f);
+    MASKING(R.string.masking, LcIcon.ToolMasking),
+    REMOVE(R.string.remove, LcIcon.ToolRemove);
 
     /** Its name in the app's language, read when shown. */
     val label: String get() = tr(labelRes)
@@ -89,9 +89,9 @@ enum class MainTool(@StringRes private val labelRes: Int, val icon: Glyph, val l
  * Actions' row, where Edit's sections go: one-tap edits. The reference's others (enhance, subject,
  * background) need AI models the phone doesn't have; rating is More › Info and rating, as there.
  */
-enum class QuickAction(@StringRes private val labelRes: Int, val icon: Glyph, val width: Float = 53.5f) {
+enum class QuickAction(@StringRes private val labelRes: Int, val icon: Glyph) {
     AUTO(R.string.auto, LcIcon.SectionAuto),
-    FIX_ANGLE(R.string.fix_angle, LcIcon.AngleGrid, 57.4f);
+    FIX_ANGLE(R.string.tool_fix_angle, LcIcon.AngleGrid);
 
     /** Its name in the app's language, read when shown. */
     val label: String get() = tr(labelRes)

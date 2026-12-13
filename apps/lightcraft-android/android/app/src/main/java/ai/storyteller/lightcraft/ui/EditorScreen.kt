@@ -1033,7 +1033,8 @@ private fun ToolButton(
             }
         }
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 4.9.dp, vertical = if (showLabel) 0.dp else 4.9.dp),
+            // a name may use the cell's whole width (less a hair each side), so the icon's 4.9 dp margin is the icon's alone
+            Modifier.fillMaxSize().padding(horizontal = if (showLabel) 1.dp else 4.9.dp, vertical = if (showLabel) 0.dp else 4.9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = if (showLabel) Arrangement.Top else Arrangement.Center,
         ) {
@@ -1043,16 +1044,9 @@ private fun ToolButton(
                 GlyphIcon(icon, null, tint = content ?: Lc.toolIcon, size = 22.dp)
             }
             if (showLabel) {
-                Text(
-                    label,
-                    color = content ?: Lc.toolLabel,
-                    fontFamily = Inter,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    softWrap = false,
-                    // the reference's names sit 3 dp under their icons
-                    modifier = Modifier.wrapContentWidth(unbounded = true).offset(y = 1.dp).padding(horizontal = 3.dp),
-                )
+                // one line that keeps to the cell: smaller, then cut, never over the next tool's name
+                // (the reference's names sit 3 dp under their icons)
+                FitText(label, color = content ?: Lc.toolLabel, fontSize = 11.sp, modifier = Modifier.fillMaxWidth().offset(y = 1.dp))
             }
         }
     }
@@ -1076,10 +1070,12 @@ private fun ToolDivider(column: Boolean) {
 private fun ToolRow(vm: AppViewModel, ed: EditorState) {
     val labels = ed.tool == null
     if (labels) {
-        Box(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+        // every tool as wide as the others: 64 dp, less on a narrow screen, whatever the length of its name
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
+            val cell = minOf(64.dp, (maxWidth - 16.dp) / MainTool.entries.size)
             Row(Modifier.clip(RoundedCornerShape(4.dp)).background(Lc.toolRows).height(68.1.dp)) {
                 MainTool.entries.forEach { t ->
-                    ToolButton(t.icon, t.label, showLabel = true, selected = false, primary = true, modifier = Modifier.width(t.labelledWidth.dp).fillMaxHeight()) { vm.selectTool(t) }
+                    ToolButton(t.icon, t.label, showLabel = true, selected = false, primary = true, modifier = Modifier.width(cell).fillMaxHeight()) { vm.selectTool(t) }
                 }
             }
         }
@@ -1108,7 +1104,7 @@ private fun ToolRow(vm: AppViewModel, ed: EditorState) {
 private fun ActionRow(vm: AppViewModel, ed: EditorState) {
     Row(Modifier.fillMaxWidth().height(68.1.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
         QuickAction.entries.forEach { a ->
-            ToolButton(a.icon, a.label, showLabel = true, selected = ed.action == a, modifier = Modifier.width(a.width.dp).fillMaxHeight()) { vm.runAction(a) }
+            ToolButton(a.icon, a.label, showLabel = true, selected = ed.action == a, modifier = Modifier.width(64.dp).fillMaxHeight()) { vm.runAction(a) }
         }
     }
 }
@@ -1840,7 +1836,7 @@ private fun ChoiceMenu(title: String, choices: List<Pair<String, String>>, previ
                         image?.let { Image(it, null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
                     }
                     Spacer(Modifier.width(16.dp))
-                    Text(label, color = Lc.menuText, fontFamily = Inter, fontSize = 17.sp, maxLines = 1)
+                    Text(label, color = Lc.menuText, fontFamily = Inter, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

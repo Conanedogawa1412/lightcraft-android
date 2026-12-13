@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -588,7 +589,7 @@ private fun Field(label: String, options: List<Pair<String, String>>, selected: 
                     .padding(start = 16.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(options.firstOrNull { it.first == selected }?.second.orEmpty(), color = valueColor, fontFamily = Inter, fontSize = 17.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                Text(options.firstOrNull { it.first == selected }?.second.orEmpty(), color = valueColor, fontFamily = Inter, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 // the caret: a small solid triangle pointing down
                 Canvas(Modifier.size(10.dp)) {
                     val p = androidx.compose.ui.graphics.Path().apply {

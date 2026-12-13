@@ -882,4 +882,7 @@
     <string name="engine_reset_to_open">Revenir à l’ouverture</string>
     <string name="engine_camera_local_tone">Tonalité locale de l’appareil</string>
     <string name="engine_remove_hot_pixels">Supprimer les pixels chauds</string>
+    <!-- Short names for the editor's tool rows (a cell of about 64 dp) -->
+    <string name="tool_presets">Préréglages</string>
+    <string name="tool_fix_angle">Redresser</string>
 </resources>
