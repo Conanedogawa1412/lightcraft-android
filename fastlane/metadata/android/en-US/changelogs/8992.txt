@@ -1,0 +1,2 @@
+* Tool names in the editor never run over each other, in English and French
+* French: shorter words for presets (préréglages)
