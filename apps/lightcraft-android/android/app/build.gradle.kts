@@ -1,4 +1,9 @@
+import java.awt.RenderingHints
+import java.awt.geom.Ellipse2D
+import java.awt.image.BufferedImage
+import javax.imageio.ImageIO
 import javax.inject.Inject
+import kotlin.math.sqrt
 import org.gradle.process.ExecOperations
 
 plugins {
@@ -136,6 +141,109 @@ abstract class LightcraftAssets : DefaultTask() {
     }
 }
 
+/**
+ * The launcher icon made from a picture (a JPEG or PNG; the release workflow decodes the repository's
+ * APP_ICON_BASE64 secret into a file and names it in LIGHTCRAFT_ICON): an adaptive icon whose
+ * foreground is the picture, cropped to a square about [centerX], [centerY] (0..1) and [zoom]ed in,
+ * filling the 72 dp a launcher shows of its 108 dp layer, so a centred face stays inside the 66 dp
+ * safe circle the Pixel's round mask keeps; a solid background in the picture's own edge colour; a
+ * monochrome layer (the picture's tones as alpha) for Android 13's themed icons; every density from
+ * mdpi to xxxhdpi. Its resources are named `ic_launcher_photo*`, so nothing else (the LightCraft icon,
+ * [LightcraftAssets]) writes over them; without a picture the task writes nothing.
+ */
+abstract class AppIconTask : DefaultTask() {
+    @get:Optional @get:InputFile @get:PathSensitive(PathSensitivity.NONE) abstract val picture: RegularFileProperty
+    @get:Input abstract val centerX: Property<Float>
+    @get:Input abstract val centerY: Property<Float>
+    @get:Input abstract val zoom: Property<Float>
+    @get:OutputDirectory abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun make() {
+        val out = outputDir.get().asFile
+        out.deleteRecursively()
+        out.mkdirs()
+        val file = picture.orNull?.asFile?.takeIf { it.isFile } ?: return
+        val src = ImageIO.read(file) ?: error("LIGHTCRAFT_ICON: $file is not a picture ImageIO reads (JPEG or PNG)")
+        // the square kept: as large as the picture allows, over the zoom, about the centre asked for
+        val side = (minOf(src.width, src.height) / zoom.get().coerceAtLeast(1f)).toInt().coerceAtLeast(1)
+        val x0 = (centerX.get() * src.width - side / 2f).toInt().coerceIn(0, src.width - side)
+        val y0 = (centerY.get() * src.height - side / 2f).toInt().coerceIn(0, src.height - side)
+        val square = src.getSubimage(x0, y0, side, side)
+        // the background: the mean colour of the square's outer ring (what surrounds the subject)
+        var r = 0L; var g = 0L; var b = 0L; var n = 0L
+        val ring = (side * 0.06f).toInt().coerceAtLeast(1)
+        for (y in 0 until side) for (x in 0 until side) {
+            if (x in ring until side - ring && y in ring until side - ring) continue
+            val c = square.getRGB(x, y)
+            r += (c shr 16) and 255; g += (c shr 8) and 255; b += c and 255; n++
+        }
+        val bg = String.format("#FF%02X%02X%02X", (r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+        File(out, "values").mkdirs()
+        File(out, "values/ic_launcher_photo.xml").writeText(
+            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <color name=\"ic_launcher_photo_background\">$bg</color>\n</resources>\n",
+        )
+        fun scaled(px: Int): BufferedImage {
+            val img = BufferedImage(px, px, BufferedImage.TYPE_INT_ARGB)
+            val gr = img.createGraphics()
+            gr.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC)
+            gr.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY)
+            gr.drawImage(square, 0, 0, px, px, null)
+            gr.dispose()
+            return img
+        }
+        // mdpi 1 px per dp … xxxhdpi 4
+        val densities = listOf("mdpi" to 1f, "hdpi" to 1.5f, "xhdpi" to 2f, "xxhdpi" to 3f, "xxxhdpi" to 4f)
+        for ((dpi, k) in densities) {
+            val layer = (108 * k).toInt()
+            val shown = (72 * k).toInt()
+            val inset = (layer - shown) / 2
+            // foreground: the picture over the 72 dp shown, transparent around it (the background colour there)
+            val fg = BufferedImage(layer, layer, BufferedImage.TYPE_INT_ARGB)
+            fg.createGraphics().apply { drawImage(scaled(shown), inset, inset, null); dispose() }
+            // monochrome: the picture's tones as alpha (the launcher tints it), inside the round safe zone
+            val mono = BufferedImage(layer, layer, BufferedImage.TYPE_INT_ARGB)
+            val pic = scaled(shown)
+            val radius = 33 * k
+            val cx = layer / 2f
+            for (y in 0 until shown) for (x in 0 until shown) {
+                val c = pic.getRGB(x, y)
+                val lum = (0.2126 * ((c shr 16) and 255) + 0.7152 * ((c shr 8) and 255) + 0.0722 * (c and 255)) / 255.0
+                val dx = x + inset - cx; val dy = y + inset - cx
+                val edge = (radius - sqrt(dx * dx + dy * dy)).coerceIn(0f, 1f)
+                val a = (lum * 255 * edge).toInt().coerceIn(0, 255)
+                mono.setRGB(x + inset, y + inset, (a shl 24) or 0xFFFFFF)
+            }
+            // a round legacy icon (48 dp) for launchers that ask for one
+            val leg = (48 * k).toInt()
+            val round = BufferedImage(leg, leg, BufferedImage.TYPE_INT_ARGB)
+            round.createGraphics().apply {
+                setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                clip = Ellipse2D.Float(0f, 0f, leg.toFloat(), leg.toFloat())
+                drawImage(scaled(leg), 0, 0, null)
+                dispose()
+            }
+            val dir = File(out, "mipmap-$dpi").apply { mkdirs() }
+            ImageIO.write(fg, "png", File(dir, "ic_launcher_photo_foreground.png"))
+            ImageIO.write(mono, "png", File(dir, "ic_launcher_photo_monochrome.png"))
+            ImageIO.write(round, "png", File(dir, "ic_launcher_photo_legacy.png"))
+        }
+        val adaptive = """<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_photo_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_photo_foreground" />
+    <monochrome android:drawable="@mipmap/ic_launcher_photo_monochrome" />
+</adaptive-icon>
+"""
+        File(out, "mipmap-anydpi").mkdirs()
+        File(out, "mipmap-anydpi/ic_launcher_photo.xml").writeText(adaptive)
+        File(out, "mipmap-anydpi/ic_launcher_photo_round.xml").writeText(adaptive)
+    }
+}
+
+/** The picture the launcher icon is made from (LIGHTCRAFT_ICON), if one is given: see [AppIconTask]. */
+val appIconPicture: File? = providers.environmentVariable("LIGHTCRAFT_ICON").orNull?.let(::File)?.takeIf { it.isFile }
+
 android {
     namespace = "ai.storyteller.lightcraft"
     compileSdk = 37
@@ -148,6 +256,9 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         ndk { abiFilters.addAll(rustAbis) }
+        // the launcher icon: made from LIGHTCRAFT_ICON's picture when the build has one, else LightCraft's
+        manifestPlaceholders["appIcon"] = if (appIconPicture != null) "@mipmap/ic_launcher_photo" else "@mipmap/ic_launcher"
+        manifestPlaceholders["appRoundIcon"] = if (appIconPicture != null) "@mipmap/ic_launcher_photo_round" else "@mipmap/ic_launcher"
     }
 
     signingConfigs {
@@ -227,6 +338,13 @@ androidComponents {
         variant.sources.jniLibs?.addGeneratedSourceDirectory(cargoBuild, CargoNdkBuild::outputDir)
         variant.sources.java?.addGeneratedSourceDirectory(bindgen, UniffiBindgen::outputDir)
         variant.sources.res?.addGeneratedSourceDirectory(res, LightcraftAssets::outputDir)
+        val icon = tasks.register<AppIconTask>("lightcraftIcon$name") {
+            appIconPicture?.let { picture.set(it) }
+            centerX.set(providers.gradleProperty("lightcraft.icon.centerX").map { it.toFloat() }.orElse(0.5f))
+            centerY.set(providers.gradleProperty("lightcraft.icon.centerY").map { it.toFloat() }.orElse(0.5f))
+            zoom.set(providers.gradleProperty("lightcraft.icon.zoom").map { it.toFloat() }.orElse(1f))
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(icon, AppIconTask::outputDir)
         variant.sources.assets?.addGeneratedSourceDirectory(licences, LightcraftAssets::outputDir)
     }
 }

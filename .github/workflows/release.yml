@@ -86,6 +86,17 @@ jobs:
             echo "::warning::No release key: this dry run is signed with the debug key"
           fi
 
+      # the launcher icon: the repository's APP_ICON_BASE64 secret (a picture kept out of this public
+      # repository), decoded for the build (app/build.gradle.kts, AppIconTask); without it, LightCraft's own
+      - name: App icon
+        env:
+          APP_ICON_BASE64: ${{ secrets.APP_ICON_BASE64 }}
+        run: |
+          if [ -n "$APP_ICON_BASE64" ]; then
+            printf '%s' "$APP_ICON_BASE64" | sed 's/^data:[^,]*,//' | base64 -di >"$RUNNER_TEMP/app-icon"
+            echo "LIGHTCRAFT_ICON=$RUNNER_TEMP/app-icon" >>"$GITHUB_ENV"
+          fi
+
       # one APK per ABI (each about half the size of one holding both): 64-bit ARM for most
       # phones (lightcraft-android-<version>.apk), 32-bit ARM for older and low-end ones
       # (lightcraft-android-<version>-armeabi-v7a.apk)
@@ -129,6 +140,10 @@ jobs:
       - name: Remove the release key
         if: always()
         run: rm -f "$RUNNER_TEMP/release.p12"
+
+      - name: Remove the app icon
+        if: always()
+        run: rm -f "$RUNNER_TEMP/app-icon"
 
   release:
     name: GitHub Release
