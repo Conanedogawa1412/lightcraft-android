@@ -866,7 +866,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Profiles picked from the phone's files (`.cube` looks, or zips of them): copied into the
+     * Profiles picked from the phone's files (`.cube` looks, `.dcp` camera profiles, or zips of them): copied into the
      * library's profiles (the engine's `profile.import`), each in its group, then listed.
      */
     fun importProfiles(uris: List<Uri>) {
