@@ -657,3 +657,56 @@ fn a_view_window_is_that_part_of_the_whole_frame() {
     assert_eq!((edge.width, edge.height), (50, 40));
     assert!(matches!(s.render_view_window(u64::MAX, w, h, 0, 0, 10, 10, false, None), Err(MobileError::NoPhoto(_))));
 }
+
+/// The engine commands the phone's retouch tools send (red eye, control points, face, vignette,
+/// lens blur), as they send them: each is accepted and changes the photo as meant.
+#[test]
+fn the_retouch_tools_commands_work() {
+    let s = MobileSession::demo();
+    let id = first_photo(&s);
+    s.open_photo(id).unwrap();
+    // red eye: added by hand, then its list rewritten (a slider) and emptied (the stack's bin)
+    s.execute("redeye.add".into(), r#"{"center": [0.4, 0.4], "rx": 0.015, "ry": 0.015}"#.into()).unwrap();
+    let eyes = |s: &MobileSession| serde_json::from_str::<Value>(&s.execute("develop.get".into(), "{}".into()).unwrap()).unwrap()["red_eye"].as_array().map_or(0, Vec::len);
+    assert_eq!(eyes(&s), 1);
+    s.execute(
+        "develop.merge".into(),
+        r#"{"settings": {"red_eye": [{"center": {"x": 0.4, "y": 0.4}, "rx": 0.02, "ry": 0.02, "pupil_size": 70, "darken": 80, "pet": true, "catchlight": null}]}, "label": "Red Eye"}"#.into(),
+    )
+    .unwrap();
+    let got = serde_json::from_str::<Value>(&s.execute("develop.get".into(), "{}".into()).unwrap()).unwrap();
+    assert_eq!(got["red_eye"][0]["pet"], json!(true));
+    assert!(s.modified_groups(id).contains(&"redEye".to_string()));
+    // a control point: a round zone intersected with the colours sampled there, then adjusted
+    s.execute("mask.add".into(), r#"{"kind": "radial", "center": [0.5, 0.5], "rx": 0.08, "ry": 0.08, "feather": 100, "name": "Point 1"}"#.into()).unwrap();
+    let point = s.selected_mask().unwrap();
+    s.execute("mask.addComponent".into(), format!(r#"{{"id": {point}, "op": "intersect", "kind": "colorRange", "hueFirst": true}}"#)).unwrap();
+    s.execute("mask.sampleColor".into(), format!(r#"{{"id": {point}, "component": 1, "x": 0.5, "y": 0.5}}"#)).unwrap();
+    s.execute("mask.adjust".into(), format!(r#"{{"id": {point}, "values": {{"exposure": 0.5, "saturation": 20}}}}"#)).unwrap();
+    let m = s.masks(id).into_iter().find(|m| m.id == point).unwrap();
+    assert_eq!((m.parts, m.name.as_str()), (2, "Point 1"));
+    assert!(m.adjust.contains("\"exposure\":0.5"), "{}", m.adjust);
+    // moved: its shape rewritten
+    let shape = serde_json::from_str::<Value>(&m.shape).unwrap();
+    let mut moved = shape.clone();
+    moved["center"] = json!({"x": 0.3, "y": 0.6});
+    s.execute("mask.update".into(), json!({"id": point, "component": 0, "shape": moved}).to_string()).unwrap();
+    let m = s.masks(id).into_iter().find(|m| m.id == point).unwrap();
+    assert!(m.shape.contains("0.3"), "{}", m.shape);
+    // a face: an ellipse with the eyes taken out of it
+    s.execute("mask.add".into(), r#"{"kind": "radial", "center": [0.5, 0.55], "rx": 0.1, "ry": 0.14, "feather": 70, "name": "Face"}"#.into()).unwrap();
+    let face = s.selected_mask().unwrap();
+    s.execute("mask.addComponent".into(), format!(r#"{{"id": {face}, "op": "subtract", "kind": "radial", "center": [0.47, 0.5], "rx": 0.02, "ry": 0.014, "feather": 60}}"#)).unwrap();
+    // the vignette's outside: an inverted zone
+    s.execute("mask.add".into(), r#"{"kind": "radial", "center": [0.5, 0.5], "rx": 0.4, "ry": 0.3, "feather": 80, "invert": true, "name": "Outside"}"#.into()).unwrap();
+    let outside = s.masks(id).into_iter().find(|m| m.name == "Outside").unwrap();
+    assert!(outside.shape.contains("\"invert\":true"), "{}", outside.shape);
+    // lens blur: its zone set in one command, then the render blurs
+    s.execute("develop.set".into(), r#"{"values": {"lensBlur.amount": 60, "lensBlur.x": 10, "lensBlur.y": -5, "lensBlur.size": 20, "lensBlur.angle": 30}}"#.into()).unwrap();
+    assert!((control(&s, "lensBlur.amount").value - 60.0).abs() < 1e-9);
+    assert!(s.render_view(id, 320, 240, false, false, None).is_ok());
+    for m in [point, face, outside.id] {
+        s.execute("mask.delete".into(), format!(r#"{{"id": {m}}}"#)).unwrap();
+    }
+    assert!(s.masks(id).is_empty());
+}

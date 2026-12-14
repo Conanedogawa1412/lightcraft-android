@@ -1301,7 +1301,7 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
     // Masking and Remove keep the reference's "free scroll": one finger is the tool's, two move and
     // zoom the photo, which may then be dragged well past its edges (even unzoomed, from under a panel)
     // (a tool of sliders likewise: one finger chooses and sets its sliders, two move and zoom the photo)
-    val freeScroll = ed.tool == MainTool.MASKING || ed.tool == MainTool.REMOVE || ed.paramTool != null
+    val freeScroll = ed.tool == MainTool.MASKING || ed.tool == MainTool.REMOVE || (ed.paramTool != null && ed.paramTool?.custom?.hasOverlay != true)
     LaunchedEffect(cropping, freeScroll) {
         if (cropping && !freeScroll) {
             zoomAnim.snapTo(1f)
@@ -1578,7 +1578,15 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
             MaskOverlay(vm, ed, mask, geometry, IntSize(image.width, image.height), Modifier.fillMaxSize().then(onPhoto))
         }
         // a tool of sliders: its gestures on the photo (choose a slider, set it, hold to see the photo before)
-        ed.paramTool?.let { ToolGestureLayer(vm, ed, it, Modifier.fillMaxSize()) }
+        // (or the tool's own touches: red eye, points, the face, the vignette's and the lens blur's zones)
+        ed.paramTool?.let { t ->
+            val custom = t.custom
+            if (custom != null && custom.hasOverlay) {
+                if (geometry != null && image != null && !ed.showingCropView) custom.Overlay(vm, ed, geometry, IntSize(image.width, image.height), Modifier.fillMaxSize())
+            } else {
+                ToolGestureLayer(vm, ed, t, Modifier.fillMaxSize())
+            }
+        }
         if (ed.tool == MainTool.REMOVE && !ed.showingCropView && geometry != null && image != null) {
             RemoveOverlay(vm, ed, geometry, IntSize(image.width, image.height), Modifier.fillMaxSize().then(onPhoto))
         }

@@ -269,6 +269,9 @@ class EditorState(val photoId: ULong, info: PhotoInfo, val device: DeviceOrigin?
     var toolsSheet by mutableStateOf(false)
     var stackSheet by mutableStateOf(false)
 
+    /** An open tool's own state (red eye's eyes, the point picked…). */
+    var toolState by mutableStateOf<Any?>(null)
+
     /** The settings groups changed since import (the engine's `modified_groups`), for the stack. */
     var modifiedGroups by mutableStateOf<Set<String>>(emptySet())
 
@@ -2147,7 +2150,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val ed = editor ?: return
         val base = ed.image
         val vp = ed.viewport
-        val wanted = base?.takeIf { !ed.showingCropView && ed.tool != MainTool.CROP }
+        // (a lens blur is measured on the whole picture: no sharp window over it)
+        val blurred = (ed.control("lensBlur.amount")?.value ?: 0.0) > 0.0
+        val wanted = base?.takeIf { !ed.showingCropView && ed.tool != MainTool.CROP && !blurred }
             ?.let { detailWindow(vp, IntSize(it.width, it.height), ed.info.width.toInt(), engine?.zoomEdge ?: 2560, ed.zoom, ed.pan) }
         if (base == null || wanted == null) {
             detailRequests.value = null
@@ -2375,7 +2380,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Read the photo's masks again ([lastPart]: edit the edited mask's newest part). */
-    private fun refreshMasks(lastPart: Boolean = false) {
+    internal fun refreshMasks(lastPart: Boolean = false) {
         val ed = editor ?: return
         val e = engine ?: return
         viewModelScope.launch {
@@ -3517,7 +3522,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private sealed interface ControlStep {
         class Set(val ed: EditorState, val control: DevelopControl, val value: Double, val begin: Boolean, val straighten: Boolean, val from: Pair<DoubleArray, Double>?) : ControlStep
-        class End(val ed: EditorState, val cropping: Boolean) : ControlStep
+        class End(val ed: EditorState, val cropping: Boolean, val after: (() -> Unit)? = null) : ControlStep
+
+        /** A tool's own live change (masks, red eye, the lens blur's zone): run under one adjustment, the newest wins. */
+        class Live(val ed: EditorState, val tag: String, val label: String, val begin: Boolean, val block: MobileSession.() -> Unit) : ControlStep
     }
 
     /** The slider steps not yet sent (main thread only). */
@@ -3565,6 +3573,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     when (val step = controlSteps.removeFirstOrNull() ?: break) {
                         is ControlStep.Set -> sendControl(e, step)
                         is ControlStep.End -> endControl(e, step)
+                        is ControlStep.Live -> sendLive(e, step)
                     }
                 }
             } finally {
@@ -3603,6 +3612,61 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { say(it.message) }
     }
 
+    /**
+     * A tool's own change while a finger moves (a mask's centre, a red eye's size, the lens blur's zone):
+     * [block] runs on the engine under one adjustment named [label] (the first change of a gesture begins
+     * it, [liveDone] ends it: one undo step), a draft follows; a newer change of the same [tag] waiting
+     * replaces this one.
+     */
+    fun liveEdit(tag: String, label: String, block: MobileSession.() -> Unit) {
+        val ed = editor ?: return
+        val e = engine ?: return
+        val key = "live:$tag"
+        val begin = ed.adjusting != key
+        if (begin && ed.adjusting != null) onControlChangeFinished()
+        ed.adjusting = key
+        val last = controlSteps.lastOrNull()
+        if (last is ControlStep.Live && last.ed === ed && last.tag == tag) {
+            controlSteps.removeAt(controlSteps.lastIndex)
+            controlSteps.addLast(ControlStep.Live(ed, tag, label, begin || last.begin, block))
+        } else {
+            controlSteps.addLast(ControlStep.Live(ed, tag, label, begin, block))
+        }
+        sendControlSteps(e)
+    }
+
+    /** The end of a [liveEdit] gesture: one undo step, a full render, then [after]. */
+    fun liveDone(after: (() -> Unit)? = null) {
+        val ed = editor ?: return
+        val e = engine ?: return
+        if (ed.adjusting == null) {
+            after?.invoke()
+            return
+        }
+        ed.adjusting = null
+        controlSteps.addLast(ControlStep.End(ed, false, after))
+        sendControlSteps(e)
+    }
+
+    private suspend fun sendLive(e: Engine, step: ControlStep.Live) {
+        val ed = step.ed
+        if (editor !== ed) return
+        runCatching {
+            e.command {
+                if (step.begin) beginAdjustment(step.label)
+                step.block(this)
+            }
+        }
+            .onSuccess { if (editor === ed && ed.adjusting != null) requestView(draft = true) }
+            .onFailure { say(it.message) }
+    }
+
+    /** Run [block] on the engine as one step (a tool's tap: add a point, an eye…), then read back what it changed. */
+    fun toolEdit(render: Boolean = true, after: (() -> Unit)? = null, block: (MobileSession) -> Unit) = edit(render, after, block)
+
+    /** Read something from the engine (off the main thread), null on failure. */
+    suspend fun <T> engineRead(block: MobileSession.() -> T): T? = engine?.let { e -> runCatching { e.command(block) }.getOrNull() }
+
     private suspend fun endControl(e: Engine, step: ControlStep.End) {
         val ed = step.ed
         if (editor !== ed) return
@@ -3611,6 +3675,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (frame != null) ed.crop = frame
         }
         if (editor === ed) requestView()
+        step.after?.invoke()
     }
 
     /** Run [block] on the engine, then read back what an edit changes (and render, if [render]). */
@@ -3809,6 +3874,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ tools, favourites and the stack of edits
 
+    /** Run [block] in the view model's scope (the tools' own work: detecting faces, reading settings). */
+    fun launch(block: suspend () -> Unit) {
+        viewModelScope.launch { block() }
+    }
+
+    /** The app's own little records (a tool's masks by photo…). */
+    fun prefsGet(key: String): String? = prefs.getString(key, null)
+
+    fun prefsPut(key: String, value: String) = prefs.edit().putString(key, value).apply()
+
     /** The favourite tools' ids (Favorites, in the bar), kept between launches. */
     var favorites by mutableStateOf(prefs.getString("favorites", null)?.split(',')?.filter { it.isNotBlank() } ?: defaultFavorites)
         private set
@@ -3820,9 +3895,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit().putString("favorites", favorites.joinToString(",")).apply()
         say(tr(if (on) R.string.favorite_added else R.string.favorite_removed))
     }
-
-    /** Tools opened from elsewhere (later phases: red eye, points, face…), by id. */
-    internal val customTools = HashMap<String, (EditorState) -> Unit>()
 
     /** Open [tool]: a tool of sliders over the photo, or the editor's own screen it stands for. */
     fun openTool(tool: EditTool) {
@@ -3836,10 +3908,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 runAction(QuickAction.AUTO)
                 noteApplied(ed, "basic")
             }
-            ToolKind.SLIDERS -> {
+            ToolKind.SLIDERS, ToolKind.CUSTOM -> {
                 ed.paramIndex = 0
                 markMode(ed)
                 ed.paramTool = tool
+                tool.custom?.let { c ->
+                    // where the view's points are on the photo, for the tool's touches
+                    engine?.let { e -> viewModelScope.launch { runCatching { e.command { viewGeometry(ed.photoId) } }.onSuccess { ed.geometry = it } } }
+                    c.open(this, ed)
+                }
                 if (tool.blackAndWhite && ed.state?.blackAndWhite != true) edit { it.execute("develop.treatment", JSONObject().put("bw", true).toString()) }
             }
             ToolKind.CROP -> {
@@ -3885,7 +3962,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     ToolKind.HEAL -> selectTool(MainTool.REMOVE)
                     ToolKind.STYLES -> selectTool(MainTool.PRESETS)
-                    ToolKind.CUSTOM -> customTools[tool.id]?.invoke(ed)
                     else -> {}
                 }
             }
@@ -3985,6 +4061,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether [tool] has changed the photo (sliders off their defaults, or its settings group). */
     private fun applied(ed: EditorState, tool: EditTool): Boolean = when (tool.kind) {
         ToolKind.SLIDERS -> tool.params.any { ed.paramControl(it)?.isChanged == true } || (tool.blackAndWhite && ed.state?.blackAndWhite == true)
+        ToolKind.CUSTOM -> tool.custom?.applied(this, ed) == true
         ToolKind.BRUSH, ToolKind.AUTO, ToolKind.STYLES, ToolKind.DEVELOP -> false
         else -> tool.group != null && tool.group in ed.modifiedGroups
     }
@@ -4062,13 +4139,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     ToolKind.OPTICS -> "optics"
                     else -> null
                 }
-                if (section != null) edit(after = after) { it.execute("develop.resetSection", JSONObject().put("section", section).toString()) } else customDelete[tool.id]?.invoke(ed)
+                if (section != null) {
+                    edit(after = after) { it.execute("develop.resetSection", JSONObject().put("section", section).toString()) }
+                } else {
+                    tool.custom?.delete(this, ed)
+                }
             }
         }
     }
-
-    /** How later phases' tools are taken off the photo (by id). */
-    internal val customDelete = HashMap<String, (EditorState) -> Unit>()
 
     companion object {
         /** Long edge the grid asks for (the engine caches thumbnails at 128, 256, 384 and 512 px). */

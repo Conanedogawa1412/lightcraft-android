@@ -914,4 +914,45 @@
         <item quantity="one">Synced edits to %d photo</item>
         <item quantity="other">Synced edits to %d photos</item>
     </plurals>
+    <!-- Retouch and portrait tools -->
+    <string name="tool_red_eye">Red eye</string>
+    <string name="tool_selective">Control points</string>
+    <string name="tool_face">Face</string>
+    <string name="tool_lens_blur">Lens blur</string>
+    <string name="no_face_found">No face found: tap each eye.</string>
+    <string name="detecting_faces">Looking for faces…</string>
+    <string name="red_eye_hint">Tap an eye to correct it, or one already circled to pick it.</string>
+    <string name="detect_eyes">Find eyes</string>
+    <string name="animal_eyes">Animal eyes</string>
+    <string name="delete_eye">Remove the eye</string>
+    <string name="red_eye_pupil">Pupil</string>
+    <string name="intensity">Strength</string>
+    <string name="brightness">Brightness</string>
+    <string name="points_hint">Tap to add a point; drag it to move it, pinch to size it.</string>
+    <string name="delete_point">Remove the point</string>
+    <string name="point_n">Point %1$s</string>
+    <string name="no_face_tap">No face found: tap between the eyes of a face.</string>
+    <string name="face_mask">Face</string>
+    <string name="eyes_mask">Eyes</string>
+    <string name="skin_smoothing">Skin smoothing</string>
+    <string name="face_light">Face light</string>
+    <string name="eye_clarity">Eye clarity</string>
+    <string name="face_hint">Tap between the eyes of another face to add it.</string>
+    <string name="detect_faces">Find faces</string>
+    <string name="vignette_outer">Outside</string>
+    <string name="vignette_inner">Inside</string>
+    <string name="feather_label">Softness</string>
+    <string name="vignette_hint">Drag the centre, pinch to size the zone.</string>
+    <string name="lens_blur_hint">Drag the sharp zone, pinch to size it, turn it with two fingers.</string>
+    <string name="shape_ellipse">Elliptical</string>
+    <string name="shape_linear">Linear</string>
+    <!-- Engine words: the lens blur's sliders -->
+    <string name="engine_blur">Blur</string>
+    <string name="engine_focus_size">Focus Size</string>
+    <string name="engine_transition">Transition</string>
+    <string name="engine_bokeh">Bokeh</string>
+    <string name="engine_focus_x">Focus X</string>
+    <string name="engine_focus_y">Focus Y</string>
+    <string name="engine_angle">Angle</string>
+    <string name="engine_shape">Shape</string>
 </resources>

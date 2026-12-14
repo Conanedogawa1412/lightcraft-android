@@ -2,6 +2,8 @@ package ai.storyteller.lightcraft.ui
 
 import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.DevelopControl
+import ai.storyteller.lightcraft.core.SliderTrack
+import ai.storyteller.lightcraft.core.ViewGeometry
 import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -96,6 +98,8 @@ class EditTool(
     val rawOnly: Boolean = false,
     /** A black and white tool: the treatment goes black and white as it opens. */
     val blackAndWhite: Boolean = false,
+    /** A tool with values of its own (masks, red eye…) or touches of its own on the photo. */
+    val custom: CustomTool? = null,
 ) {
     val label: String get() = tr(labelRes)
 }
@@ -120,7 +124,11 @@ val editTools: List<EditTool> = listOf(
     EditTool("brush", R.string.brush, LcIcon.Pencil, ToolCategory.RETOUCH, ToolKind.BRUSH, group = "masks"),
     EditTool("masks", R.string.masks, LcIcon.ToolMasking, ToolCategory.RETOUCH, ToolKind.MASKS, group = "masks"),
     EditTool("structure", R.string.tool_structure, LcIcon.SectionEffects, ToolCategory.EFFECTS, params = listOf(ToolParam("effects.texture", R.string.tool_structure), ToolParam("effects.clarity"), ToolParam("effects.dehaze"))),
-    EditTool("vignette", R.string.vignette, MdIcon.Vignette, ToolCategory.EFFECTS, params = listOf(ToolParam("vignette.amount", R.string.amount), ToolParam("vignette.midpoint"), ToolParam("vignette.roundness"), ToolParam("vignette.feather"), ToolParam("vignette.highlights"))),
+    EditTool("redeye", R.string.tool_red_eye, MdIcon.Eye, ToolCategory.RETOUCH, ToolKind.CUSTOM, custom = RedEyeTool),
+    EditTool("selective", R.string.tool_selective, MdIcon.CenterFocus, ToolCategory.RETOUCH, ToolKind.CUSTOM, custom = ControlPointsTool),
+    EditTool("face", R.string.tool_face, MdIcon.Face, ToolCategory.RETOUCH, ToolKind.CUSTOM, custom = FaceTool),
+    EditTool("vignette", R.string.vignette, MdIcon.Vignette, ToolCategory.EFFECTS, ToolKind.CUSTOM, custom = VignetteTool),
+    EditTool("lensblur", R.string.tool_lens_blur, MdIcon.BlurOn, ToolCategory.EFFECTS, params = p("lensBlur.amount", "lensBlur.size", "lensBlur.transition", "lensBlur.vignette", "lensBlur.bokeh"), custom = LensBlurTool),
     EditTool("grain", R.string.grain, LcIcon.Film, ToolCategory.EFFECTS, params = listOf(ToolParam("grain.amount", R.string.amount), ToolParam("grain.size"), ToolParam("grain.roughness"))),
     EditTool("bw", R.string.tool_black_and_white, MdIcon.BlackWhite, ToolCategory.EFFECTS, params = p("bw.red", "bw.orange", "bw.yellow", "bw.green", "bw.aqua", "bw.blue", "bw.purple", "bw.magenta"), blackAndWhite = true),
 )
@@ -137,6 +145,58 @@ fun EditorState.paramControl(param: ToolParam): DevelopControl? =
 
 /** A tool's slider's name: the tool's own, else the engine's, translated. */
 fun ToolParam.label(c: DevelopControl?): String = labelRes?.let(::tr) ?: engineText(c?.label ?: control)
+
+/**
+ * One slider of an open tool, whatever holds its value: an engine control, or a tool's own value
+ * (a mask's adjustment, a red eye's size…). [change] runs while the finger moves, [finish] once it
+ * lifts, [reset] on a double tap.
+ */
+class PanelParam(
+    val key: String,
+    val label: String,
+    val control: DevelopControl,
+    val change: (Double) -> Unit,
+    val finish: () -> Unit,
+    val reset: () -> Unit,
+)
+
+/** A tool's own value as a slider: a stand-in engine control the slider can draw. */
+fun virtualControl(key: String, label: String, value: Double, min: Double, max: Double, default: Double = 0.0, step: Double = 1.0, decimals: Int = 0, track: SliderTrack = SliderTrack.Centered) =
+    DevelopControl(key, label, "", "", min, max, default, step, decimals.toUByte(), value, track)
+
+/**
+ * A tool with values or touches of its own: red eye, control points, face, the masked vignette,
+ * the lens blur's zone. It opens as a tool of sliders does (cancel takes back everything it did).
+ */
+interface CustomTool {
+    /** Get ready as the tool opens (find faces, read the eyes…). */
+    fun open(vm: AppViewModel, ed: EditorState) {}
+
+    /** Its sliders (a tool of engine controls with only touches of its own returns none and keeps the controls). */
+    fun params(vm: AppViewModel, ed: EditorState): List<PanelParam>? = null
+
+    /** Buttons over the sliders (detect, add, delete, the zone's shape…). */
+    @Composable
+    fun Extras(vm: AppViewModel, ed: EditorState) {}
+
+    /** Whether the photo's touches are the tool's own (else: the sliders' gestures). */
+    val hasOverlay: Boolean get() = false
+
+    @Composable
+    fun Overlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, imageSize: androidx.compose.ui.unit.IntSize, modifier: Modifier) {}
+
+    /** Whether it has changed the photo (for the stack), and how it is taken off. */
+    fun applied(vm: AppViewModel, ed: EditorState): Boolean = false
+
+    fun delete(vm: AppViewModel, ed: EditorState) {}
+}
+
+/** The sliders an open tool shows: its own, else its engine controls. */
+fun panelParams(vm: AppViewModel, ed: EditorState, tool: EditTool): List<PanelParam> =
+    tool.custom?.params(vm, ed) ?: tool.params.mapNotNull { param ->
+        val c = ed.paramControl(param) ?: return@mapNotNull null
+        PanelParam(c.id, param.label(c), c, change = { vm.onControlChange(c, it) }, finish = vm::onControlChangeFinished, reset = { vm.resetControl(c) })
+    }
 
 // ------------------------------------------------------------------ the bar under the photo
 
@@ -239,16 +299,16 @@ fun ToolsSheet(vm: AppViewModel, ed: EditorState, onDismiss: () -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ParamToolPanel(vm: AppViewModel, ed: EditorState, tool: EditTool, modifier: Modifier = Modifier) {
-    val params = tool.params
+    val params = panelParams(vm, ed, tool)
     val index = ed.paramIndex.coerceIn(0, (params.size - 1).coerceAtLeast(0))
     val current = params.getOrNull(index)
-    val control = current?.let { ed.paramControl(it) }
     Column(modifier.fillMaxWidth().background(Lc.toolRows)) {
+        tool.custom?.Extras(vm, ed)
         val list = rememberLazyListState()
-        LaunchedEffect(index) { list.animateScrollToItem((index - 1).coerceAtLeast(0)) }
+        LaunchedEffect(index) { if (params.isNotEmpty()) list.animateScrollToItem((index - 1).coerceAtLeast(0)) }
         LazyRow(state = list, modifier = Modifier.fillMaxWidth().height(52.dp), contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            itemsIndexed(params, key = { _, it -> it.control }) { i, param ->
-                val c = ed.paramControl(param) ?: return@itemsIndexed
+            itemsIndexed(params, key = { _, it -> it.key }) { i, param ->
+                val c = param.control
                 val on = i == index
                 Column(
                     Modifier
@@ -256,23 +316,17 @@ fun ParamToolPanel(vm: AppViewModel, ed: EditorState, tool: EditTool, modifier: 
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (on) Lc.sectionChosen else Color.Transparent)
                         .border(1.dp, if (on) Lc.highlight else Lc.panelButtonBorder, RoundedCornerShape(18.dp))
-                        .combinedClickable(role = Role.Tab, onDoubleClick = { vm.resetControl(c) }) { ed.paramIndex = i }
+                        .combinedClickable(role = Role.Tab, onDoubleClick = param.reset) { ed.paramIndex = i }
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    FitText(param.label(c), color = if (on) Lc.panelText else Lc.panelTextSoft, fontSize = 12.sp)
+                    FitText(param.label, color = if (on) Lc.panelText else Lc.panelTextSoft, fontSize = 12.sp)
                     Text(c.format(c.value), color = if (c.isChanged) Lc.highlight else Lc.panelTextDim, fontFamily = Inter, fontSize = 11.sp, maxLines = 1)
                 }
             }
         }
-        if (control != null) {
-            DevelopSlider(
-                control,
-                onChange = { vm.onControlChange(control, it) },
-                onFinished = vm::onControlChangeFinished,
-                onReset = { vm.resetControl(control) },
-                label = current.label(control),
-            )
+        if (current != null) {
+            DevelopSlider(current.control, onChange = current.change, onFinished = current.finish, onReset = current.reset, label = current.label)
         }
         ToolActionBar(tool.label, onCancel = vm::cancelTool, onApply = vm::applyTool)
     }
@@ -307,7 +361,7 @@ fun ToolGestureLayer(vm: AppViewModel, ed: EditorState, tool: EditTool, modifier
         modifier.pointerInput(tool.id) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                val params = tool.params.filter { ed.paramControl(it) != null }
+                val params = panelParams(vm, ed, tool)
                 if (params.isEmpty()) return@awaitEachGesture
                 var mode = 0 // 0 undecided, 1 value, 2 choosing, 3 before
                 var total = androidx.compose.ui.geometry.Offset.Zero
@@ -331,8 +385,8 @@ fun ToolGestureLayer(vm: AppViewModel, ed: EditorState, tool: EditTool, modifier
                     false -> return@awaitEachGesture
                     true -> mode = if (abs(total.x) >= abs(total.y)) 1 else 2
                 }
-                val param = params[ed.paramIndex.coerceIn(0, params.size - 1)]
-                val control = ed.paramControl(param) ?: return@awaitEachGesture
+                val pIndex = ed.paramIndex.coerceIn(0, params.size - 1)
+                val control = params[pIndex].control
                 when (mode) {
                     3 -> vm.showBefore(true)
                     1 -> {
@@ -356,7 +410,8 @@ fun ToolGestureLayer(vm: AppViewModel, ed: EditorState, tool: EditTool, modifier
                     when (mode) {
                         1 -> {
                             c.consume()
-                            val live = ed.paramControl(param) ?: break
+                            val param = panelParams(vm, ed, tool).getOrNull(pIndex) ?: break
+                            val live = param.control
                             val scale = SliderScale.of(live)
                             // the whole width is the whole range
                             val v = scale.value(startPos + (total.x / width) * 1.0f, live.step)
@@ -366,8 +421,8 @@ fun ToolGestureLayer(vm: AppViewModel, ed: EditorState, tool: EditTool, modifier
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     lastSide = side
                                 }
-                                vm.onControlChange(live, v)
-                                ed.barPill = "${param.label(live)}  ${live.format(v)}"
+                                param.change(v)
+                                ed.barPill = "${param.label}  ${live.format(v)}"
                             }
                         }
                         2 -> {
@@ -382,11 +437,11 @@ fun ToolGestureLayer(vm: AppViewModel, ed: EditorState, tool: EditTool, modifier
                 }
                 when (mode) {
                     1 -> {
-                        vm.onControlChangeFinished()
+                        params.getOrNull(pIndex)?.finish?.invoke()
                         ed.barPill = null
                     }
                     2 -> {
-                        choosing?.let { chosen -> ed.paramIndex = tool.params.indexOf(params[chosen]) }
+                        choosing?.let { chosen -> ed.paramIndex = chosen }
                         choosing = null
                     }
                     3 -> vm.showBefore(false)
@@ -396,15 +451,15 @@ fun ToolGestureLayer(vm: AppViewModel, ed: EditorState, tool: EditTool, modifier
     ) {
         val shown = choosing
         if (shown != null) {
-            val params = tool.params.filter { ed.paramControl(it) != null }
+            val params = panelParams(vm, ed, tool)
             Column(Modifier.align(Alignment.Center).clip(RoundedCornerShape(8.dp)).background(Color.Black.copy(alpha = 0.75f)).padding(vertical = 6.dp)) {
                 params.forEachIndexed { i, param ->
-                    val c = ed.paramControl(param) ?: return@forEachIndexed
+                    val c = param.control
                     Row(
                         Modifier.width(220.dp).height(44.dp).background(if (i == shown) Lc.primary else Color.Transparent).padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FitText(param.label(c), color = Color.White, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, modifier = Modifier.weight(1f))
+                        FitText(param.label, color = Color.White, fontSize = 15.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start, modifier = Modifier.weight(1f))
                         Text(c.format(c.value), color = Color.White.copy(alpha = 0.8f), fontFamily = Inter, fontSize = 13.sp, maxLines = 1)
                     }
                 }

@@ -931,4 +931,45 @@
         <item quantity="many">Retouches synchronisées sur %d photos</item>
         <item quantity="other">Retouches synchronisées sur %d photos</item>
     </plurals>
+    <!-- Retouch and portrait tools -->
+    <string name="tool_red_eye">Yeux rouges</string>
+    <string name="tool_selective">Points de contrôle</string>
+    <string name="tool_face">Visage</string>
+    <string name="tool_lens_blur">Flou d’objectif</string>
+    <string name="no_face_found">Aucun visage trouvé : touchez chaque œil.</string>
+    <string name="detecting_faces">Recherche des visages…</string>
+    <string name="red_eye_hint">Touchez un œil pour le corriger, ou un œil entouré pour le choisir.</string>
+    <string name="detect_eyes">Trouver les yeux</string>
+    <string name="animal_eyes">Yeux d’animaux</string>
+    <string name="delete_eye">Retirer l’œil</string>
+    <string name="red_eye_pupil">Pupille</string>
+    <string name="intensity">Intensité</string>
+    <string name="brightness">Luminosité</string>
+    <string name="points_hint">Touchez pour ajouter un point ; faites-le glisser, pincez pour sa taille.</string>
+    <string name="delete_point">Retirer le point</string>
+    <string name="point_n">Point %1$s</string>
+    <string name="no_face_tap">Aucun visage trouvé : touchez entre les yeux d’un visage.</string>
+    <string name="face_mask">Visage</string>
+    <string name="eyes_mask">Yeux</string>
+    <string name="skin_smoothing">Lissage de la peau</string>
+    <string name="face_light">Éclairage du visage</string>
+    <string name="eye_clarity">Éclat des yeux</string>
+    <string name="face_hint">Touchez entre les yeux d’un autre visage pour l’ajouter.</string>
+    <string name="detect_faces">Trouver les visages</string>
+    <string name="vignette_outer">Extérieur</string>
+    <string name="vignette_inner">Intérieur</string>
+    <string name="feather_label">Adoucissement</string>
+    <string name="vignette_hint">Faites glisser le centre, pincez pour la taille.</string>
+    <string name="lens_blur_hint">Faites glisser la zone nette, pincez pour sa taille, tournez à deux doigts.</string>
+    <string name="shape_ellipse">Elliptique</string>
+    <string name="shape_linear">Linéaire</string>
+    <!-- Engine words: the lens blur's sliders -->
+    <string name="engine_blur">Flou</string>
+    <string name="engine_focus_size">Taille de la zone nette</string>
+    <string name="engine_transition">Transition</string>
+    <string name="engine_bokeh">Bokeh</string>
+    <string name="engine_focus_x">Zone nette X</string>
+    <string name="engine_focus_y">Zone nette Y</string>
+    <string name="engine_angle">Angle</string>
+    <string name="engine_shape">Forme</string>
 </resources>

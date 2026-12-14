@@ -19,6 +19,14 @@ fun engineStep(step: String): String {
 }
 
 private val engineWords: Map<String, Int> = mapOf(
+    "Blur" to R.string.engine_blur,
+    "Focus Size" to R.string.engine_focus_size,
+    "Transition" to R.string.engine_transition,
+    "Bokeh" to R.string.engine_bokeh,
+    "Focus X" to R.string.engine_focus_x,
+    "Focus Y" to R.string.engine_focus_y,
+    "Angle" to R.string.engine_angle,
+    "Shape" to R.string.engine_shape,
     "Amount" to R.string.engine_amount,
     "Aqua" to R.string.engine_aqua,
     "Aqua Hue" to R.string.engine_aqua_hue,
