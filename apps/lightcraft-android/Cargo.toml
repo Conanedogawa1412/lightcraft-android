@@ -31,3 +31,7 @@ uniffi = { version = "=0.32.2", default-features = false }
 # the engine's log in logcat (pure Rust; links the system's liblog)
 [target.'cfg(target_os = "android")'.dependencies]
 android_logger = { version = "0.15", default-features = false }
+
+[dev-dependencies]
+# examples/bench_render.rs writes its test DNG
+lightcraft-raw = { workspace = true }
