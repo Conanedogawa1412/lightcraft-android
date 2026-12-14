@@ -1,0 +1,3 @@
+* Red eye: automatic (face detection on the phone) and by hand, animal eyes
+* Control points, Face (skin smoothing, face light, eye clarity)
+* Vignette with a movable centre, lens blur with bokeh
