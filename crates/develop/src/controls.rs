@@ -294,6 +294,15 @@ controls! {
     "calibration.blueHue" => calibration.blue_hue, "Blue Hue", Calibration, -100, 100, 0, 1, 0, Gradient { from: "#30a0d0", to: "#8040d0" };
     "calibration.blueSat" => calibration.blue_sat, "Blue Saturation", Calibration, -100, 100, 0, 1, 0, Gradient { from: "#7a7a7a", to: "#3a60e0" };
     "crop.angle" => crop.geometry.angle, "Straighten", Geometry, -45, 45, 0, 0.01, 2, Centered;
+    "lensBlur.amount" => lens_blur.amount, "Blur", Effects, 0, 100, 0, 1, 0, Plain;
+    "lensBlur.size" => lens_blur.size, "Focus Size", Effects, -100, 100, 0, 1, 0, Centered;
+    "lensBlur.transition" => lens_blur.transition, "Transition", Effects, -100, 100, 0, 1, 0, Centered;
+    "lensBlur.vignette" => lens_blur.vignette, "Vignette", Effects, 0, 100, 0, 1, 0, Plain;
+    "lensBlur.bokeh" => lens_blur.bokeh, "Bokeh", Effects, 0, 100, 0, 1, 0, Plain;
+    "lensBlur.x" => lens_blur.x, "Focus X", Effects, -50, 50, 0, 0.1, 1, Centered;
+    "lensBlur.y" => lens_blur.y, "Focus Y", Effects, -50, 50, 0, 0.1, 1, Centered;
+    "lensBlur.angle" => lens_blur.angle, "Angle", Effects, -90, 90, 0, 1, 0, Centered;
+    "lensBlur.shape" => lens_blur.shape, "Shape", Effects, 0, 1, 0, 1, 0, Plain;
 }
 
 /// Template specs of the indexed controls (`<family>.<field>`; addressed as `<family>.<i>.<field>`).

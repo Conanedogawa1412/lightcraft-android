@@ -383,6 +383,11 @@ impl RenderJob {
                     Some(OnScreen::Pixels(r)) => (r, None),
                     None => develop_reporting(src, &info, &self.settings, &request, self.stages.as_deref(), gpu),
                 };
+                // creative effects (lens blur…) on the finished picture, before it is cached or shown; a
+                // zoomed-in window is left alone (its blur would be measured on the window, not the picture)
+                if self.request.window.is_none() {
+                    crate::creative::apply(&mut rendered, &self.settings);
+                }
                 // for a display profile: the image goes to the display's values, the histogram
                 // and the cached view preview stay sRGB
                 let mut srgb = None;

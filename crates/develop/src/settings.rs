@@ -1301,6 +1301,11 @@ impl Default for RedEye {
     }
 }
 
+/// Lens blur: a sharp zone (an ellipse, or a band for a tilt-shift look) and everything outside it
+/// blurred with a disc-shaped (bokeh) blur that grows across the transition, applied to the finished
+/// picture (`lightcraft_engine::creative`). `amount` 0..100 sets the largest blur (3 % of the long
+/// edge at 100); the shape's values are 0 by default and left out of the JSON then, so settings from
+/// before them keep their JSON (and hash).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LensBlur {
@@ -1308,6 +1313,36 @@ pub struct LensBlur {
     pub amount: f64,
     pub focal_distance: f64,
     pub focal_range: f64,
+    /// 0: an ellipse; 1: a band (linear).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub shape: f64,
+    /// The sharp zone's centre, from the picture's middle, in percent of its width and height (−50..50).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub x: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub y: f64,
+    /// The zone's turn (degrees, −90..90).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub angle: f64,
+    /// The zone's size, −100..100 (0: a quarter of the short side as its radius; ±50 doubles or halves it).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub size: f64,
+    /// How gradually the blur sets in past the zone, −100..100 (0: over a third of the radius; ±50 doubles or halves it).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub transition: f64,
+    /// Darkening of what's blurred, 0..100.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub vignette: f64,
+    /// Bright points bloom into discs, 0..100.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub bokeh: f64,
+}
+
+impl LensBlur {
+    /// Whether the blur changes the picture.
+    pub fn active(&self) -> bool {
+        self.amount > 0.0
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
