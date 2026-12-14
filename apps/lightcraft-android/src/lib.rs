@@ -1102,7 +1102,15 @@ impl MobileSession {
     pub fn render_crop_view(&self, id: u64, max_width: u32, max_height: u32, draft: bool) -> Result<RenderedImage, MobileError> {
         let photo = PhotoId(id);
         let (w, h) = (max_width.max(1) as usize, max_height.max(1) as usize);
-        let job = self.lock().loupe_job(photo, w, h, false).ok_or(MobileError::NoPhoto(id))?.with_stages(self.stages_for(photo, false));
+        let mut job = self.lock().loupe_job(photo, w, h, false).ok_or(MobileError::NoPhoto(id))?.with_stages(self.stages_for(photo, false));
+        // the crop tool shows the photo itself: no lens blur, text, frame or canvas over it
+        if lightcraft_engine::creative::active(&job.settings) {
+            let mut d = (*job.settings).clone();
+            d.creative = Default::default();
+            d.lens_blur = Default::default();
+            job.settings = std::sync::Arc::new(d);
+            job.key ^= 0x5bd1_e995_c3a2_19f7;
+        }
         let job = if draft { job.draft() } else { job };
         let r = job.run();
         self.lock().accept(&r);
@@ -1168,7 +1176,17 @@ impl MobileSession {
         let (w, h) = frame.native_size();
         let (w, h) = ((w.round() as usize).max(1), (h.round() as usize).max(1));
         let m = frame.out_to_norm(w, h) * lightcraft_geom::Affine::scale(w as f64, h as f64);
-        Some(ViewGeometry { to_photo: m.0.to_vec(), width: frame.ow, height: frame.oh })
+        let mut t = m.0;
+        // an expanded canvas puts a margin round the photo: the view's 0..1 spans it too
+        let margin = lightcraft_engine::creative::canvas_margin(&p.develop.creative, w, h) as f64;
+        if margin > 0.0 {
+            let (mx, my) = (margin / w as f64, margin / h as f64);
+            let (su, sv) = (1.0 + 2.0 * mx, 1.0 + 2.0 * my);
+            // x = a·u + c·v + e with u → su·u − mx, v → sv·v − my
+            let [a, b, c, d, e, f] = t;
+            t = [a * su, b * su, c * sv, d * sv, e - a * mx - c * my, f - b * mx - d * my];
+        }
+        Some(ViewGeometry { to_photo: t.to_vec(), width: frame.ow, height: frame.oh })
     }
 
     /// The Remove spots of photo `id`, and which one is selected.

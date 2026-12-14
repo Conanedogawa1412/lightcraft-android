@@ -157,6 +157,10 @@ pub struct DevelopSettings {
     /// Red eye corrections; the first [`MAX_RED_EYES`] render.
     pub red_eye: Vec<RedEye>,
     pub lens_blur: LensBlur,
+    /// Creative effects on the finished picture (glow, looks, double exposure, text, frame, canvas):
+    /// left out of the JSON while unused, so settings from before it keep their JSON (and hash).
+    #[serde(skip_serializing_if = "Creative::is_default")]
+    pub creative: Creative,
     pub enhance: Enhance,
     /// Camera calibration: shadows tint and primary hue/saturation (applied before tone mapping).
     pub calibration: Calibration,
@@ -192,6 +196,7 @@ impl Default for DevelopSettings {
             spots: Vec::new(),
             red_eye: Vec::new(),
             lens_blur: LensBlur::default(),
+            creative: Creative::default(),
             enhance: Enhance::default(),
             calibration: Calibration::default(),
             disabled_sections: Vec::new(),
@@ -1336,6 +1341,59 @@ pub struct LensBlur {
     /// Bright points bloom into discs, 0..100.
     #[serde(skip_serializing_if = "is_zero")]
     pub bokeh: f64,
+}
+
+/// Creative effects applied to the finished picture (`lightcraft_engine::creative`), after the lens
+/// blur: each is off at 0. Numbers follow the panel's sliders (most 0..100 or −100..100; styles are
+/// small integers); `blend_file` is the picture blended in (a JPEG the app wrote), `text` the words drawn.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Creative {
+    pub glow: f64,
+    pub glow_radius: f64,
+    pub glow_warmth: f64,
+    pub tonal_high: f64,
+    pub tonal_mid: f64,
+    pub tonal_low: f64,
+    pub drama: f64,
+    pub drama_saturation: f64,
+    pub hdr: f64,
+    pub hdr_detail: f64,
+    pub vintage: f64,
+    pub vintage_fade: f64,
+    pub vintage_warmth: f64,
+    pub leaks: f64,
+    pub scratches: f64,
+    pub retro_style: f64,
+    pub grunge: f64,
+    pub grunge_style: f64,
+    pub blend_file: String,
+    pub blend: f64,
+    pub blend_mode: f64,
+    pub blend_x: f64,
+    pub blend_y: f64,
+    pub blend_scale: f64,
+    pub text: String,
+    pub text_size: f64,
+    pub text_x: f64,
+    pub text_y: f64,
+    pub text_transparency: f64,
+    pub text_font: f64,
+    pub text_hue: f64,
+    pub text_saturation: f64,
+    pub text_dark: f64,
+    pub frame: f64,
+    pub frame_size: f64,
+    pub frame_dark: f64,
+    pub canvas: f64,
+    pub canvas_mode: f64,
+    pub canvas_dark: f64,
+}
+
+impl Creative {
+    pub fn is_default(&self) -> bool {
+        *self == Creative::default()
+    }
 }
 
 impl LensBlur {

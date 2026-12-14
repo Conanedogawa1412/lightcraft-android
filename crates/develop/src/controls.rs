@@ -303,6 +303,43 @@ controls! {
     "lensBlur.y" => lens_blur.y, "Focus Y", Effects, -50, 50, 0, 0.1, 1, Centered;
     "lensBlur.angle" => lens_blur.angle, "Angle", Effects, -90, 90, 0, 1, 0, Centered;
     "lensBlur.shape" => lens_blur.shape, "Shape", Effects, 0, 1, 0, 1, 0, Plain;
+    "fx.glow" => creative.glow, "Glow", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.glowRadius" => creative.glow_radius, "Glow Radius", Effects, -100, 100, 0, 1, 0, Centered;
+    "fx.glowWarmth" => creative.glow_warmth, "Warmth", Effects, -100, 100, 0, 1, 0, Temp;
+    "fx.tonalHigh" => creative.tonal_high, "High Tones", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.tonalMid" => creative.tonal_mid, "Mid Tones", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.tonalLow" => creative.tonal_low, "Low Tones", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.drama" => creative.drama, "Drama", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.dramaSaturation" => creative.drama_saturation, "Saturation", Effects, -100, 100, 0, 1, 0, Centered;
+    "fx.hdr" => creative.hdr, "HDR Strength", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.hdrDetail" => creative.hdr_detail, "Detail Size", Effects, -100, 100, 0, 1, 0, Centered;
+    "fx.vintage" => creative.vintage, "Vintage", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.vintageFade" => creative.vintage_fade, "Fade", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.vintageWarmth" => creative.vintage_warmth, "Warmth", Effects, -100, 100, 0, 1, 0, Temp;
+    "fx.leaks" => creative.leaks, "Light Leaks", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.scratches" => creative.scratches, "Scratches", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.retroStyle" => creative.retro_style, "Style", Effects, 0, 9, 0, 1, 0, Plain;
+    "fx.grunge" => creative.grunge, "Grunge", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.grungeStyle" => creative.grunge_style, "Style", Effects, 0, 9, 0, 1, 0, Plain;
+    "fx.blend" => creative.blend, "Opacity", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.blendMode" => creative.blend_mode, "Blend Mode", Effects, 0, 5, 0, 1, 0, Plain;
+    "fx.blendX" => creative.blend_x, "Offset X", Effects, -50, 50, 0, 0.5, 1, Centered;
+    "fx.blendY" => creative.blend_y, "Offset Y", Effects, -50, 50, 0, 0.5, 1, Centered;
+    "fx.blendScale" => creative.blend_scale, "Scale", Effects, -100, 100, 0, 1, 0, Centered;
+    "fx.textSize" => creative.text_size, "Text Size", Effects, -100, 100, 0, 1, 0, Centered;
+    "fx.textX" => creative.text_x, "Offset X", Effects, -50, 50, 0, 0.5, 1, Centered;
+    "fx.textY" => creative.text_y, "Offset Y", Effects, -50, 50, 0, 0.5, 1, Centered;
+    "fx.textTransparency" => creative.text_transparency, "Transparency", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.textFont" => creative.text_font, "Font", Effects, 0, 2, 0, 1, 0, Plain;
+    "fx.textHue" => creative.text_hue, "Hue", Effects, 0, 360, 0, 1, 0, Rainbow;
+    "fx.textSaturation" => creative.text_saturation, "Saturation", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.textDark" => creative.text_dark, "Darkness", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.frame" => creative.frame, "Frame", Effects, 0, 6, 0, 1, 0, Plain;
+    "fx.frameSize" => creative.frame_size, "Frame Width", Effects, -100, 100, 0, 1, 0, Centered;
+    "fx.frameDark" => creative.frame_dark, "Darkness", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.canvas" => creative.canvas, "Expand", Effects, 0, 100, 0, 1, 0, Plain;
+    "fx.canvasMode" => creative.canvas_mode, "Fill", Effects, 0, 2, 0, 1, 0, Plain;
+    "fx.canvasDark" => creative.canvas_dark, "Darkness", Effects, 0, 100, 0, 1, 0, Plain;
 }
 
 /// Template specs of the indexed controls (`<family>.<field>`; addressed as `<family>.<i>.<field>`).

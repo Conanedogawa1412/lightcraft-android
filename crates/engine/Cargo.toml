@@ -17,6 +17,8 @@ lightcraft-raster = { workspace = true }
 lightcraft-develop = { workspace = true }
 lightcraft-scenes = { workspace = true }
 lightcraft-pipeline = { workspace = true }
+# the canvas expansion's smart fill (patch-based completion, no model)
+lightcraft-inpaint = { workspace = true }
 lightcraft-gpu = { workspace = true }
 lightcraft-catalog = { workspace = true }
 web-time = { workspace = true }
