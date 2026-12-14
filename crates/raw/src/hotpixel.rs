@@ -135,10 +135,18 @@ impl RawImage {
 
     /// [`Self::suppress_hot_pixels`], giving up when more than `max_share` of the photosites (0..1) would be replaced.
     pub fn suppress_hot_pixels_with(&mut self, max_share: f64) -> usize {
-        let Some(cfa) = self.cfa.clone() else { return 0 };
+        let fixes = self.hot_pixel_fixes(max_share);
+        self.apply_hot_pixel_fixes(&fixes)
+    }
+
+    /// What [`Self::suppress_hot_pixels_with`] would replace: `(x, y, value)` for each outlier photosite, nothing
+    /// changed. A file decodes to the same mosaic every time, so its fixes can be kept and applied again
+    /// ([`Self::apply_hot_pixel_fixes`]) instead of searching the whole mosaic at each decode.
+    pub fn hot_pixel_fixes(&self, max_share: f64) -> Vec<(usize, usize, u16)> {
+        let Some(cfa) = self.cfa.clone() else { return Vec::new() };
         let (w, h, a) = (self.width, self.height, self.active_area);
         let black = self.black.mean();
-        let RawData::U16(d) = &mut self.data else { return 0 };
+        let RawData::U16(d) = &self.data else { return Vec::new() };
         if self.cpp != 1
             || !cfa.valid()
             || w.checked_mul(h) != Some(d.len())
@@ -148,17 +156,17 @@ impl RawImage {
             || a.y + a.height > h
             || !black.is_finite()
         {
-            return 0;
+            return Vec::new();
         }
         let phases = phases(&cfa);
         if phases.iter().any(|p| p.same.len() < 4) {
-            return 0;
+            return Vec::new();
         }
         let (x0, x1, y0, y1) = (a.x + MARGIN, a.x + a.width - MARGIN, a.y + MARGIN, a.y + a.height - MARGIN);
         let range = (self.white.iter().copied().fold(0.0f32, f32::max) - black).max(1.0);
-        let fixes = {
+        {
             let v = View { d: d.as_slice(), w, pw: cfa.width, ph: cfa.height, phases: &phases };
-            let Some(noise) = noise_model(&v, (x0, x1, y0, y1), black, range) else { return 0 };
+            let Some(noise) = noise_model(&v, (x0, x1, y0, y1), black, range) else { return Vec::new() };
             let candidates = candidates(&v, (x0, x1, y0, y1), black, noise);
             let mut buf = Vec::with_capacity(8);
             let n_cand = candidates.len();
@@ -167,7 +175,7 @@ impl RawImage {
             let sites = (x1 - x0) * (y1 - y0);
             let limit = max_share * sites as f64;
             if limit.is_nan() || kept.len() as f64 > limit {
-                return 0;
+                return Vec::new();
             }
             if std::env::var_os("LIGHTCRAFT_PROFILE").is_some() {
                 eprintln!(
@@ -251,11 +259,25 @@ impl RawImage {
                 }
             }
             kept
-        };
-        for &(x, y, r) in &fixes {
-            d[y * w + x] = r;
         }
-        fixes.len()
+    }
+
+    /// Write `fixes` (from [`Self::hot_pixel_fixes`] of this same mosaic) into the mosaic; returns how many were
+    /// written. Fixes outside the image, or on data other than single-plane integers, are left alone.
+    pub fn apply_hot_pixel_fixes(&mut self, fixes: &[(usize, usize, u16)]) -> usize {
+        let (w, h) = (self.width, self.height);
+        let RawData::U16(d) = &mut self.data else { return 0 };
+        if self.cpp != 1 || w.checked_mul(h) != Some(d.len()) {
+            return 0;
+        }
+        let mut n = 0;
+        for &(x, y, r) in fixes {
+            if x < w && y < h {
+                d[y * w + x] = r;
+                n += 1;
+            }
+        }
+        n
     }
 }
 

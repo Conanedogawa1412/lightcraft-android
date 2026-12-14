@@ -106,9 +106,29 @@ fn load_bytes_now(
         // single outlier photosites, replaced in the mosaic before anything is developed from it (#1345)
         if with.outliers {
             let t = std::time::Instant::now();
-            let n = raw.suppress_hot_pixels_with(super::hot_pixel_limit());
+            let limit = super::hot_pixel_limit();
+            // the same file decodes to the same mosaic: its fixes are found once (a raw opened in the editor is
+            // decoded more than once, for its quick view and its view) and written again from the cache
+            let key = hot_pixel_key(&bytes, raw.width, raw.height, limit);
+            let cached = hot_pixel_cache().lock().ok().and_then(|c| c.iter().find(|(k, _)| *k == key).map(|(_, f)| f.clone()));
+            let (n, found) = match cached {
+                Some(fixes) => (raw.apply_hot_pixel_fixes(&fixes), false),
+                None => {
+                    let fixes = Arc::new(raw.hot_pixel_fixes(limit));
+                    let n = raw.apply_hot_pixel_fixes(&fixes);
+                    if let Ok(mut c) = hot_pixel_cache().lock() {
+                        c.retain(|(k, _)| *k != key);
+                        c.push((key, fixes));
+                        if c.len() > HOT_PIXEL_CACHE {
+                            c.remove(0);
+                        }
+                    }
+                    (n, true)
+                }
+            };
             if lightcraft_pipeline::profiling() {
-                eprintln!("[profile] raw outliers: {n} photosites replaced in {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
+                let how = if found { "found" } else { "from the cache" };
+                eprintln!("[profile] raw outliers: {n} photosites replaced ({how}) in {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
             }
         }
         // Embedded lens corrections are applied by the pipeline ("Enable Profile Corrections"), not baked in
@@ -517,4 +537,27 @@ mod lens_ops_tests {
         let seen = with_dng_lens_ops(&mut list, None, Some(&lens), same, |l, embedded| (l.len(), embedded.copied()));
         assert_eq!(seen, (0, Some(7)), "without DNG lens opcodes the embedded lens is used");
     }
+}
+
+/// How many files' hot pixel fixes are kept (a few kilobytes each: the photos around the one being edited).
+const HOT_PIXEL_CACHE: usize = 16;
+
+/// Recent files' hot pixel fixes ([`lightcraft_raw::RawImage::hot_pixel_fixes`]) by [`hot_pixel_key`].
+#[allow(clippy::type_complexity)]
+fn hot_pixel_cache() -> &'static std::sync::Mutex<Vec<(u64, Arc<Vec<(usize, usize, u16)>>)>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<Vec<(u64, Arc<Vec<(usize, usize, u16)>>)>>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
+
+/// A file's mosaic as the fixes depend on it: the file's length and its first and last 64 KB (enough to tell two
+/// files apart without reading all of it again), the mosaic's size (a reduced copy is another mosaic) and the limit.
+fn hot_pixel_key(bytes: &[u8], width: usize, height: usize, limit: f64) -> u64 {
+    use std::hash::{Hash, Hasher};
+    const EDGE: usize = 64 << 10;
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    bytes.len().hash(&mut h);
+    bytes[..bytes.len().min(EDGE)].hash(&mut h);
+    bytes[bytes.len().saturating_sub(EDGE)..].hash(&mut h);
+    (width, height, limit.to_bits()).hash(&mut h);
+    h.finish()
 }
