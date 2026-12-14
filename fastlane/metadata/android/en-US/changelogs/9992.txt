@@ -1,0 +1,3 @@
+* Smoother live preview: the draft adapts to the phone's speed for 60 fps
+* Raw photos open faster (hot pixels are found once per file)
+* Preferences: show render timings over the photo
