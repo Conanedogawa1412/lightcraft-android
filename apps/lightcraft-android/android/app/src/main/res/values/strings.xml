@@ -901,4 +901,17 @@
     <string name="edit_stack">Edits</string>
     <string name="edit_stack_empty">No edits yet.</string>
     <string name="export">Export</string>
+    <!-- Home: add a photo; select mode's save and sync -->
+    <string name="add_a_photo">Add a photo</string>
+    <string name="sync_edits">Sync edits from the first</string>
+    <string name="save_selected">Save to device</string>
+    <string name="saving_progress">Saving… %1$s of %2$s</string>
+    <plurals name="saved_photos">
+        <item quantity="one">Saved %d photo to Pictures/LightCraft</item>
+        <item quantity="other">Saved %d photos to Pictures/LightCraft</item>
+    </plurals>
+    <plurals name="synced_photos">
+        <item quantity="one">Synced edits to %d photo</item>
+        <item quantity="other">Synced edits to %d photos</item>
+    </plurals>
 </resources>

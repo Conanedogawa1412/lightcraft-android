@@ -916,4 +916,19 @@
     <string name="edit_stack">Retouches</string>
     <string name="edit_stack_empty">Aucune retouche pour l’instant.</string>
     <string name="export">Exporter</string>
+    <!-- Home: add a photo; select mode's save and sync -->
+    <string name="add_a_photo">Ajouter une photo</string>
+    <string name="sync_edits">Synchroniser les retouches de la 1re</string>
+    <string name="save_selected">Enregistrer sur l’appareil</string>
+    <string name="saving_progress">Enregistrement… %1$s sur %2$s</string>
+    <plurals name="saved_photos">
+        <item quantity="one">%d photo enregistrée dans Pictures/LightCraft</item>
+        <item quantity="many">%d photos enregistrées dans Pictures/LightCraft</item>
+        <item quantity="other">%d photos enregistrées dans Pictures/LightCraft</item>
+    </plurals>
+    <plurals name="synced_photos">
+        <item quantity="one">Retouches synchronisées sur %d photo</item>
+        <item quantity="many">Retouches synchronisées sur %d photos</item>
+        <item quantity="other">Retouches synchronisées sur %d photos</item>
+    </plurals>
 </resources>

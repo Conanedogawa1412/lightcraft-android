@@ -235,7 +235,7 @@ fun LibraryScreen(vm: AppViewModel, snackbar: SnackbarHostState, list: LazyListS
                     onNewAlbum = { vm.albumDialog = AlbumDialog("new") },
                     onEditSearch = { searching = true },
                     onClearSearch = closeSearch,
-                    onPickPhotos = onPickPhotos,
+                    onPickPhotos = onPickFiles,
                     onCamera = onCamera,
                     onDeviceDelete = onDeviceDelete,
                     deviceHeader = {
@@ -273,7 +273,7 @@ fun LibraryScreen(vm: AppViewModel, snackbar: SnackbarHostState, list: LazyListS
                     }
                 },
                 // 16 dp above the bottom navigation, as the reference's
-                floatingActionButton = { if (vm.engine != null && !vm.selecting && !device) AddButton(onPickPhotos, onCamera) },
+                floatingActionButton = { if (vm.engine != null && !vm.selecting && !device) AddButton(onPickFiles, onCamera) },
                 snackbarHost = { SnackbarHost(snackbar) { LcToast(it) } },
             ) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
@@ -730,7 +730,8 @@ private fun PhotoCell(photo: PhotoInfo, vm: AppViewModel, modifier: Modifier) {
             ),
     ) {
         thumb?.let { Image(it, contentDescription = photo.fileName, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
-        if (photo.raw && vm.showBadges) {
+        // raws keep their badge (RAW, DNG, CR3…) whatever the grid's other badges
+        if (photo.raw) {
             Text(
                 photo.format,
                 color = Lc.text,
@@ -786,7 +787,15 @@ private fun AddButton(onPickPhotos: () -> Unit, onCamera: () -> Unit, modifier: 
             .background(Lc.primary),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PillButton(LcIcon.AddPhoto, tr(R.string.add_photos), 25.dp, onPickPhotos)
+        // « Add a photo »: the system's file picker (it lists raws the photo picker leaves out)
+        Row(
+            Modifier.height(48.dp).clickable(role = Role.Button, onClick = onPickPhotos).padding(start = 16.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GlyphIcon(LcIcon.AddPhoto, null, tint = Color.White, size = 24.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(tr(R.string.add_a_photo), color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 15.sp, maxLines = 1)
+        }
         Box(Modifier.width(1.dp).height(24.dp).background(Color(0xFF3892F3)))
         PillButton(MdIcon.PhotoCamera, tr(R.string.take_a_photo), 28.dp, onCamera)
     }

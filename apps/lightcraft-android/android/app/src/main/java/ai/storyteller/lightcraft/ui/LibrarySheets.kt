@@ -941,6 +941,15 @@ fun SelectMoreSheet(vm: AppViewModel, onDismiss: () -> Unit, onSheet: (String) -
             onDismiss()
             vm.pasteToSelected()
         }
+        // the same edits on every photo chosen: the first one's, to the others
+        SheetRow(LcIcon.CopySettings, tr(R.string.sync_edits), enabled = vm.selected.size >= 2) {
+            onDismiss()
+            vm.syncSelected()
+        }
+        SheetRow(LcIcon.Download, tr(R.string.save_selected), enabled = any && !vm.savingSelected) {
+            onDismiss()
+            vm.saveSelected()
+        }
         Spacer(Modifier.height(8.dp))
     }
 }

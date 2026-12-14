@@ -1771,6 +1771,54 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Select mode's Save: the selected photos are being exported (one at a time). */
+    var savingSelected by mutableStateOf(false)
+        private set
+
+    /** Select mode's Save: each selected photo exported as the last export was, into Pictures/LightCraft. */
+    fun saveSelected() {
+        val e = engine ?: return
+        val ids = selected.toList()
+        if (ids.isEmpty() || savingSelected) return
+        savingSelected = true
+        val options = exportChoice.json()
+        endSelecting()
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            var done = 0
+            var failed = 0
+            for (id in ids) {
+                runCatching { withContext(Dispatchers.IO) { PhotoFiles.saveToPictures(app, e.session.export(id, options)) } }
+                    .onSuccess { done++ }
+                    .onFailure { failed++ }
+                if (ids.size > 1 && done + failed < ids.size) say(tr(R.string.saving_progress, "${done + failed}", "${ids.size}"))
+            }
+            savingSelected = false
+            say(if (failed == 0) trn(R.plurals.saved_photos, done, done) else tr(R.string.msg_export_failed, "$failed / ${ids.size}"))
+        }
+    }
+
+    /** Select mode's Sync edits: the first selected photo's edits on the others (crop, masks and spots aside). */
+    fun syncSelected() {
+        val e = engine ?: return
+        val ids = selected.toList()
+        if (ids.size < 2) return
+        viewModelScope.launch {
+            runCatching {
+                e.command {
+                    execute("library.select", JSONObject().put("ids", JSONArray(ids.map { it.toLong() })).put("active", ids.first().toLong()).toString())
+                    execute("develop.sync", "{}")
+                }
+            }
+                .onSuccess {
+                    endSelecting()
+                    say(trn(R.plurals.synced_photos, ids.size - 1, ids.size - 1))
+                }
+                .onFailure { say(it.message) }
+            refreshPhotos()
+        }
+    }
+
     /** Select mode's Move to: the selected photos out of the album on show and into [album]. */
     fun moveSelectedToAlbum(album: AlbumInfo) {
         val from = view.albumId ?: return addSelectedToAlbum(album)
