@@ -1057,4 +1057,22 @@
     <string name="after">After</string>
     <string name="compare_side_by_side">Before and after side by side</string>
     <string name="clipping_warnings">Clipping warnings</string>
+    <!-- Phase 6: merges, exposure, dust -->
+    <string name="tool_dust">Find dust</string>
+    <string name="var_low">Low</string>
+    <string name="var_high">High</string>
+    <string name="msg_no_dust">No dust spots found</string>
+    <string name="msg_merging">Merging photos…</string>
+    <string name="msg_merged">Merged photo added to the library</string>
+    <string name="merge_hdr">HDR merge</string>
+    <string name="merge_panorama">Panorama</string>
+    <string name="match_exposure">Match exposure</string>
+    <plurals name="dust_found">
+        <item quantity="one">%d dust spot healed</item>
+        <item quantity="other">%d dust spots healed</item>
+    </plurals>
+    <plurals name="matched_photos">
+        <item quantity="one">Exposure matched on %d photo</item>
+        <item quantity="other">Exposure matched on %d photos</item>
+    </plurals>
 </resources>

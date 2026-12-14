@@ -1074,4 +1074,24 @@
     <string name="after">Après</string>
     <string name="compare_side_by_side">Avant/après côte à côte</string>
     <string name="clipping_warnings">Zones brûlées et bouchées</string>
+    <!-- Phase 6: merges, exposure, dust -->
+    <string name="tool_dust">Poussières</string>
+    <string name="var_low">Faible</string>
+    <string name="var_high">Forte</string>
+    <string name="msg_no_dust">Aucune poussière trouvée</string>
+    <string name="msg_merging">Fusion des photos…</string>
+    <string name="msg_merged">Photo fusionnée ajoutée</string>
+    <string name="merge_hdr">Fusion HDR</string>
+    <string name="merge_panorama">Panorama</string>
+    <string name="match_exposure">Égaliser l’exposition</string>
+    <plurals name="dust_found">
+        <item quantity="one">%d poussière corrigée</item>
+        <item quantity="many">%d poussières corrigées</item>
+        <item quantity="other">%d poussières corrigées</item>
+    </plurals>
+    <plurals name="matched_photos">
+        <item quantity="one">Exposition égalisée sur %d photo</item>
+        <item quantity="many">Exposition égalisée sur %d photos</item>
+        <item quantity="other">Exposition égalisée sur %d photos</item>
+    </plurals>
 </resources>
