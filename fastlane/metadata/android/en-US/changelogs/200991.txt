@@ -1,0 +1,4 @@
+* New editor bar: Styles, Favorites, Tools by category
+* Gestures on the photo: drag up/down to choose a slider, left/right to set it, hold to compare
+* Stack of edits: reopen, hide or remove each tool
+* Home: Add a photo from files, save and sync a selection
