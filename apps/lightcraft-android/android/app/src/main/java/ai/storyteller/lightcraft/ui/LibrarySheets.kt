@@ -950,6 +950,20 @@ fun SelectMoreSheet(vm: AppViewModel, onDismiss: () -> Unit, onSheet: (String) -
             onDismiss()
             vm.saveSelected()
         }
+        SheetDivider()
+        // merges and exposure matching: two photos or more
+        SheetRow(MdIcon.HdrStrong, tr(R.string.merge_hdr), enabled = vm.selected.size >= 2 && !vm.merging) {
+            onDismiss()
+            vm.mergeSelected("merge.hdr")
+        }
+        SheetRow(MdIcon.Merge, tr(R.string.merge_panorama), enabled = vm.selected.size >= 2 && !vm.merging) {
+            onDismiss()
+            vm.mergeSelected("merge.panorama")
+        }
+        SheetRow(LcIcon.Light, tr(R.string.match_exposure), enabled = vm.selected.size >= 2) {
+            onDismiss()
+            vm.matchExposureSelected()
+        }
         Spacer(Modifier.height(8.dp))
     }
 }

@@ -1854,6 +1854,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Merging photos (HDR, panorama): the merge runs, Select mode's merges wait. */
+    var merging by mutableStateOf(false)
+        private set
+
+    /**
+     * Select mode's HDR Merge (`merge.hdr`) or Panorama (`merge.panorama`): the selected photos
+     * merged, aligned, into a new photo of the library (a DNG), off the main thread.
+     */
+    fun mergeSelected(kind: String) {
+        val e = engine ?: return
+        val ids = selected.toList()
+        if (ids.size < 2 || merging) return
+        merging = true
+        say(tr(R.string.msg_merging))
+        viewModelScope.launch {
+            val params = JSONObject().put("ids", JSONArray(ids.map { it.toLong() }))
+            if (kind == "merge.hdr") params.put("deghost", "medium")
+            runCatching { e.command { execute(kind, params.toString()) } }
+                .onSuccess {
+                    endSelecting()
+                    say(tr(R.string.msg_merged))
+                }
+                .onFailure { say(engineText(it.message ?: "")) }
+            merging = false
+            refreshPhotos()
+        }
+    }
+
+    /** Select mode's Match Exposure: every selected photo's exposure set to give the first one's total exposure. */
+    fun matchExposureSelected() {
+        val e = engine ?: return
+        val ids = selected.toList()
+        if (ids.size < 2) return
+        viewModelScope.launch {
+            runCatching {
+                e.command {
+                    execute("library.select", JSONObject().put("ids", JSONArray(ids.map { it.toLong() })).put("active", ids.first().toLong()).toString())
+                    JSONObject(execute("develop.matchExposure", "{}"))
+                }
+            }
+                .onSuccess { r ->
+                    endSelecting()
+                    val n = r.optJSONArray("changed")?.length() ?: r.optInt("changed")
+                    say(trn(R.plurals.matched_photos, n, n))
+                }
+                .onFailure { say(it.message) }
+            refreshPhotos()
+        }
+    }
+
     /** Select mode's Move to: the selected photos out of the album on show and into [album]. */
     fun moveSelectedToAlbum(album: AlbumInfo) {
         val from = view.albumId ?: return addSelectedToAlbum(album)
