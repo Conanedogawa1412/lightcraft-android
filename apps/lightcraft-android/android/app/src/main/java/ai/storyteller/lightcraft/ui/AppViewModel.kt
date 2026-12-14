@@ -3884,6 +3884,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun prefsPut(key: String, value: String) = prefs.edit().putString(key, value).apply()
 
+    /**
+     * Double exposure: photo [p] (with its edits), exported once as a 2048 px JPEG into the app's
+     * own files, becomes the open photo's second picture, as one step.
+     */
+    fun setBlendPhoto(p: PhotoInfo) {
+        val ed = editor ?: return
+        val e = engine ?: return
+        viewModelScope.launch {
+            val path = runCatching {
+                withContext(Dispatchers.IO) {
+                    val dir = java.io.File(getApplication<Application>().filesDir, "blend").apply { mkdirs() }
+                    val file = java.io.File(dir, "${p.id}-${p.settingsHash}.jpg")
+                    if (!file.exists()) {
+                        val out = e.session.export(p.id, JSONObject().put("format", "jpeg").put("quality", 90).put("longEdge", 2048).toString())
+                        file.writeBytes(out.bytes)
+                    }
+                    file.absolutePath
+                }
+            }.onFailure { say(it.message) }.getOrNull() ?: return@launch
+            if (editor !== ed) return@launch
+            val creative = JSONObject().put("blend_file", path)
+            if ((ed.control("fx.blend")?.value ?: 0.0) <= 0.0) creative.put("blend", 50.0)
+            toolEdit { it.execute("develop.merge", JSONObject().put("settings", JSONObject().put("creative", creative)).put("label", "Double Exposure").toString()) }
+        }
+    }
+
     /** The favourite tools' ids (Favorites, in the bar), kept between launches. */
     var favorites by mutableStateOf(prefs.getString("favorites", null)?.split(',')?.filter { it.isNotBlank() } ?: defaultFavorites)
         private set

@@ -130,8 +130,8 @@ val editTools: List<EditTool> = listOf(
     EditTool("vignette", R.string.vignette, MdIcon.Vignette, ToolCategory.EFFECTS, ToolKind.CUSTOM, custom = VignetteTool),
     EditTool("lensblur", R.string.tool_lens_blur, MdIcon.BlurOn, ToolCategory.EFFECTS, params = p("lensBlur.amount", "lensBlur.size", "lensBlur.transition", "lensBlur.vignette", "lensBlur.bokeh"), custom = LensBlurTool),
     EditTool("grain", R.string.grain, LcIcon.Film, ToolCategory.EFFECTS, params = listOf(ToolParam("grain.amount", R.string.amount), ToolParam("grain.size"), ToolParam("grain.roughness"))),
-    EditTool("bw", R.string.tool_black_and_white, MdIcon.BlackWhite, ToolCategory.EFFECTS, params = p("bw.red", "bw.orange", "bw.yellow", "bw.green", "bw.aqua", "bw.blue", "bw.purple", "bw.magenta"), blackAndWhite = true),
-)
+    EditTool("bw", R.string.tool_black_and_white, MdIcon.BlackWhite, ToolCategory.EFFECTS, params = p("bw.red", "bw.orange", "bw.yellow", "bw.green", "bw.aqua", "bw.blue", "bw.purple", "bw.magenta"), blackAndWhite = true, custom = bwTool),
+) + effectTools
 
 /** The tools a new install shows in Favorites, until the person picks their own. */
 val defaultFavorites = listOf("basic", "crop", "wb", "details", "heal", "vignette")
