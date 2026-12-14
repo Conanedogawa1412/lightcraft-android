@@ -1070,4 +1070,8 @@
     <!-- Steps of the creative tools -->
     <string name="engine_double_exposure">Double exposition</string>
     <string name="engine_text">Texte</string>
+    <!-- Phase 6: comparison and clipping -->
+    <string name="after">Après</string>
+    <string name="compare_side_by_side">Avant/après côte à côte</string>
+    <string name="clipping_warnings">Zones brûlées et bouchées</string>
 </resources>

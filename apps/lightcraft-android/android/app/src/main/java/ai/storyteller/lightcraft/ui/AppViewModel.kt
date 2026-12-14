@@ -272,6 +272,11 @@ class EditorState(val photoId: ULong, info: PhotoInfo, val device: DeviceOrigin?
     /** An open tool's own state (red eye's eyes, the point picked…). */
     var toolState by mutableStateOf<Any?>(null)
 
+    /** Before and after side by side: on, where the line between them is (0..1 of the photo's width), the photo before. */
+    var compare by mutableStateOf(false)
+    var compareAt by mutableStateOf(0.5f)
+    var beforeImage by mutableStateOf<ImageBitmap?>(null)
+
     /** The settings groups changed since import (the engine's `modified_groups`), for the stack. */
     var modifiedGroups by mutableStateOf<Set<String>>(emptySet())
 
@@ -451,6 +456,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun showOverlay(overlay: String) {
         viewOverlay = overlay
         prefs.edit().putString("viewOverlay", overlay).apply()
+    }
+
+    /** The clipping warnings over the photo (burnt highlights red, blocked shadows blue), kept between launches. */
+    var clipWarnings by mutableStateOf(prefs.getBoolean("clipWarnings", false))
+        private set
+
+    fun toggleClipWarnings() {
+        clipWarnings = !clipWarnings
+        prefs.edit().putBoolean("clipWarnings", clipWarnings).apply()
+        requestView()
+    }
+
+    /** Before and after side by side, a line to move between them; the photo before is rendered once at the view's size. */
+    fun toggleCompare() {
+        val ed = editor ?: return
+        ed.compare = !ed.compare
+        if (ed.compare) refreshBefore(ed) else ed.beforeImage = null
+    }
+
+    internal fun refreshBefore(ed: EditorState) {
+        val e = engine ?: return
+        val vp = ed.viewport
+        if (vp.width <= 0 || vp.height <= 0) return
+        viewModelScope.launch {
+            val before = withContext(e.viewRenders) { runCatching { e.session.renderView(ed.photoId, vp.width.toUInt(), vp.height.toUInt(), false, true, null).toImageBitmap() }.getOrNull() }
+            if (ed.compare) ed.beforeImage = before
+        }
     }
 
     /** Which profiles the browser shows (its More sheet): `all`, `color` or `bw`, kept between launches. */
@@ -2141,6 +2173,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun viewMask(ed: EditorState): MaskOverlay? = ed.selectedMask.takeIf { ed.tool == MainTool.MASKING && ed.showMaskOverlay }
         // Color Overlay draws as the reference's does (the engine's `tint`)
         ?.let { MaskOverlay(it, if (maskOverlayMode == "color") "tint" else maskOverlayMode, maskOverlayColor.toUInt(), maskOverlayOpacity.toUByte()) }
+        // else the clipping warnings, when they are on (not while cropping)
+        ?: MaskOverlay(0u, "clipWarnings", 0u, 0u).takeIf { clipWarnings && ed.tool != MainTool.CROP && !ed.showingBefore }
 
     /**
      * Zoomed in, ask for the part of the photo on screen at the zoom (never past the photo's own

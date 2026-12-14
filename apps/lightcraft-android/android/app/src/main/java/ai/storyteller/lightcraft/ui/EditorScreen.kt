@@ -27,11 +27,13 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -110,6 +112,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -766,6 +769,11 @@ private fun TopBarButtons(vm: AppViewModel, ed: EditorState, onCreatePreset: () 
                     Spacer(Modifier.width(7.7.dp))
                 }
                 // the stack of edits, then Export (the export sheet), at the right as the reference's
+                // before and after side by side (with no tool open: the tools keep their own hold to compare)
+                if (ed.tool == null && ed.paramTool == null) {
+                    BarButton(MdIcon.Compare, tr(R.string.compare_side_by_side), size = 40.dp, tint = if (ed.compare) Lc.barIconOn else Lc.barIcon, onClick = vm::toggleCompare)
+                    Spacer(Modifier.width(7.7.dp))
+                }
                 BarButton(MdIcon.Layers, tr(R.string.edit_stack), size = 40.dp, tint = Lc.barIcon) { ed.stackSheet = true }
                 Spacer(Modifier.width(7.7.dp))
                 Box(
@@ -1530,6 +1538,11 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
                     }
                 }
             }
+            // before and after side by side: the photo before, left of the line
+            if (ed.compare) {
+                LaunchedEffect(ed.photoId, ed.viewport) { vm.refreshBefore(ed) }
+                ed.beforeImage?.let { before -> CompareSplit(ed, image, before, zoom, offset, swipe) }
+            }
             // the neighbour being swiped in
             val incoming = if (swipe < 0) nextLook else if (swipe > 0) previousLook else null
             if (incoming != null) {
@@ -1764,6 +1777,15 @@ fun ViewOptionsSheet(vm: AppViewModel, onDismiss: () -> Unit) {
                 Text(label, color = if (on) Lc.primary else Lc.panelText, fontFamily = Inter, fontSize = 15.sp)
             }
         }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Lc.panelButtonBorder))
+        Row(
+            Modifier.fillMaxWidth().height(48.dp).selectable(vm.clipWarnings, role = Role.Checkbox) { vm.toggleClipWarnings() }.padding(start = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { if (vm.clipWarnings) MdIcon(MdIcon.Check, null, tint = Lc.primary, size = 22.dp) }
+            Spacer(Modifier.width(16.dp))
+            Text(tr(R.string.clipping_warnings), color = if (vm.clipWarnings) Lc.primary else Lc.panelText, fontFamily = Inter, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         Spacer(Modifier.height(8.dp))
     }
 }
@@ -1920,5 +1942,60 @@ private fun RenderStatsView(vm: AppViewModel, ed: EditorState, modifier: Modifie
     if (lines.isEmpty()) return
     Column(modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
         lines.forEach { Text(it, color = Color.White, fontFamily = Inter, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+/**
+ * Before and after side by side: the photo before drawn over the left of the photo (as the photo is
+ * placed, zoomed and moved), up to a line that a finger moves, "Before" and "After" on each side.
+ */
+@Composable
+private fun BoxScope.CompareSplit(ed: EditorState, image: ImageBitmap, before: ImageBitmap, zoom: Float, offset: Offset, swipe: Float) {
+    Canvas(
+        Modifier.fillMaxSize().graphicsLayer {
+            scaleX = zoom
+            scaleY = zoom
+            translationX = offset.x + swipe
+            translationY = offset.y
+        },
+    ) {
+        val fit = min(size.width / image.width, size.height / image.height)
+        val w = image.width * fit
+        val h = image.height * fit
+        val left = (size.width - w) / 2f
+        val top = (size.height - h) / 2f
+        clipRect(left, top, left + w * ed.compareAt, top + h) {
+            drawImage(before, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.High)
+        }
+    }
+    // the line, in the view's own space (where the line falls on screen at this zoom)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val width = constraints.maxWidth.toFloat()
+        val height = constraints.maxHeight.toFloat()
+        val fit = min(width / image.width, height / image.height)
+        val w = image.width * fit
+        val left = (width - w) / 2f
+        // a point x of the unzoomed view lands at centre + (x - centre) * zoom + offset
+        val x = width / 2f + (left + w * ed.compareAt - width / 2f) * zoom + offset.x + swipe
+        val density = LocalDensity.current
+        Box(
+            Modifier.fillMaxHeight().width(48.dp)
+                .offset { IntOffset((x - with(density) { 24.dp.toPx() }).roundToInt(), 0) }
+                .pointerInput(w, zoom) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        ed.compareAt = (ed.compareAt + drag.x / (w * zoom)).coerceIn(0f, 1f)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.fillMaxHeight().width(2.dp).background(Color.White.copy(alpha = 0.9f)))
+            Box(Modifier.size(28.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
+                MdIcon(MdIcon.Compare, null, tint = Color.Black, size = 18.dp)
+            }
+        }
+        val labelStyle = Modifier.padding(top = 60.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 3.dp)
+        Text(tr(R.string.before), color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp).then(labelStyle))
+        Text(tr(R.string.after), color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp).then(labelStyle))
     }
 }

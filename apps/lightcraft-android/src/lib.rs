@@ -130,7 +130,8 @@ pub struct Facet {
 pub struct MaskOverlay {
     /// The mask.
     pub id: u32,
-    /// `color`, `colorOnBw`, `imageOnBw`, `imageOnBlack`, `imageOnWhite` or `whiteOnBlack` (anything else: `color`).
+    /// `color`, `colorOnBw`, `imageOnBw`, `imageOnBlack`, `imageOnWhite` or `whiteOnBlack` (anything else: `color`);
+    /// `clipWarnings`, `clipHighlights` or `clipShadows`: no mask, the clipping warnings instead.
     pub view: String,
     /// The tint, `0xRRGGBB` (the colour views).
     pub color: u32,
@@ -1435,6 +1436,15 @@ fn shown_aspect(p: &Photo) -> f64 {
 /// `job` with mask `overlay` drawn over the photo as the masking options ask (the Masking tool's
 /// overlay of the mask being edited).
 fn with_mask_overlay(job: RenderJob, overlay: Option<MaskOverlay>) -> RenderJob {
+    // the clipping warnings travel as an overlay too (`clipWarnings`: the highlights that burn out
+    // in red, the shadows that block up in blue)
+    use lightcraft_engine::pipeline::Overlay;
+    match overlay.as_ref().map(|m| m.view.as_str()) {
+        Some("clipWarnings") => return job.with_overlay(Overlay::ClipWarnings),
+        Some("clipHighlights") => return job.with_overlay(Overlay::ClipHighlights),
+        Some("clipShadows") => return job.with_overlay(Overlay::ClipShadows),
+        _ => {}
+    }
     match overlay.and_then(|m| u16::try_from(m.id).ok().map(|id| (id, m))) {
         Some((id, m)) => {
             let [_, r, g, b] = m.color.to_be_bytes();
