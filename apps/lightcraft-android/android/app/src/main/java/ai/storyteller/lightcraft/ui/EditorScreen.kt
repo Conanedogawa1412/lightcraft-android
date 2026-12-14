@@ -266,6 +266,20 @@ fun EditorScreen(vm: AppViewModel, ed: EditorState, snackbar: SnackbarHostState)
         }
     }
     OverlayHost(namingPreset.takeIf { it }) { CreatePresetPage(vm) { namingPreset = false } }
+    OverlayHost(ed.toolsSheet.takeIf { it }) { ToolsSheet(vm, ed) { ed.toolsSheet = false } }
+    OverlayHost(ed.stackSheet.takeIf { it }) { EditStackSheet(vm, ed) { ed.stackSheet = false } }
+    // a tool's own screen that closed by itself (its own Cancel or Apply, a panel's Done): back to the bar
+    LaunchedEffect(ed.legacyTool, ed.tool, ed.sub, ed.section) {
+        val t = ed.legacyTool ?: return@LaunchedEffect
+        val closed = when (t.kind) {
+            ToolKind.CROP -> ed.tool != MainTool.CROP
+            ToolKind.PROFILES -> ed.section != EditSection.PROFILES
+            ToolKind.CURVE, ToolKind.MIX, ToolKind.GRADING -> ed.sub == null
+            else -> ed.tool == null
+        }
+        if (closed) vm.legacyClosed()
+    }
+    LaunchedEffect(ed.photoId) { vm.refreshStack() }
 }
 
 private val horizontalInsets: WindowInsets
@@ -468,6 +482,15 @@ private fun panelColor(opaque: Boolean = false): Color {
  */
 @Composable
 private fun BottomArea(vm: AppViewModel, ed: EditorState, onRows: (Int) -> Unit) {
+    // a tool of sliders, or none open (the bar: Styles, Favorites, Tools)
+    val param = ed.paramTool
+    if (param != null || ed.tool == null) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { onRows(it.height) }.background(Lc.toolRows)) {
+            if (param != null) ParamToolPanel(vm, ed, param) else ShellBar(vm, ed)
+            NavStrip(Lc.toolRows)
+        }
+        return
+    }
     val picker = ed.rangePicker
     if (picker != null && ed.tool == MainTool.MASKING) {
         // the photo moves up above the sheet, as the reference's
@@ -518,6 +541,8 @@ private fun BottomArea(vm: AppViewModel, ed: EditorState, onRows: (Int) -> Unit)
                         // with a mask (or changes to discard), Masking is a mode: its Cancel and Apply where the tools were (the reference's)
                         if (ed.maskingMode) {
                             ModeBar(tr(R.string.masking), onCancel = vm::cancelMasking, onApply = vm::applyMasking)
+                        } else if (ed.legacyTool != null) {
+                            LegacyToolBar(vm, ed)
                         } else {
                             ToolRow(vm, ed)
                         }
@@ -532,6 +557,14 @@ private fun BottomArea(vm: AppViewModel, ed: EditorState, onRows: (Int) -> Unit)
 /** Sideways: the open tool's 320 dp panel, Edit's sections and the tools, as columns down the right. */
 @Composable
 private fun SideArea(vm: AppViewModel, ed: EditorState) {
+    // a tool of sliders, or none open: the bar's content in a 320 dp column, at its foot
+    val param = ed.paramTool
+    if (param != null || ed.tool == null) {
+        Column(Modifier.width(320.dp).fillMaxHeight(), verticalArrangement = Arrangement.Bottom) {
+            if (param != null) ParamToolPanel(vm, ed, param) else ShellBar(vm, ed)
+        }
+        return
+    }
     val profiles = ed.section == EditSection.PROFILES && ed.tool == MainTool.EDIT
     val mode = profiles || ed.tool == MainTool.CROP
     val section = ed.section
@@ -606,6 +639,11 @@ private fun SideArea(vm: AppViewModel, ed: EditorState) {
         }
         if (masking) {
             ModeStrip(onCancel = vm::cancelMasking, onApply = vm::applyMasking)
+            return@Row
+        }
+        // a tool's own screen: its ✕ and ✓ where the tools were
+        if (ed.legacyTool != null) {
+            ModeStrip(onCancel = vm::cancelTool, onApply = vm::applyTool)
             return@Row
         }
         val labels = ed.tool == null
@@ -727,7 +765,13 @@ private fun TopBarButtons(vm: AppViewModel, ed: EditorState, onCreatePreset: () 
                     BarButton(LcIcon.MaskOverlay, if (ed.showMaskOverlay) tr(R.string.hide_mask) else tr(R.string.show_mask), size = 40.dp, tint = if (ed.showMaskOverlay) Lc.barIconOn else Lc.barIcon, onClick = vm::toggleMaskOverlay)
                     Spacer(Modifier.width(7.7.dp))
                 }
-                BarButton(LcIcon.Download, tr(R.string.save_copy_to_device), size = 40.dp, tint = Lc.barIcon) { onExport(false) }
+                // the stack of edits, then Export (the export sheet), at the right as the reference's
+                BarButton(MdIcon.Layers, tr(R.string.edit_stack), size = 40.dp, tint = Lc.barIcon) { ed.stackSheet = true }
+                Spacer(Modifier.width(7.7.dp))
+                Box(
+                    Modifier.height(34.dp).clip(RoundedCornerShape(17.dp)).background(Lc.primary).clickable(role = Role.Button) { onExport(false) }.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(tr(R.string.export), color = Color.White, fontFamily = Inter, fontWeight = FontWeight.Medium, fontSize = 14.sp, maxLines = 1) }
             }
             Spacer(Modifier.width(3.9.dp))
             Box {
@@ -1245,17 +1289,19 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
     val target = ed.targeting
     val targeting = target != null && ed.tool == MainTool.EDIT &&
         ((target == "curve" && curving) || (target != "curve" && ed.section == EditSection.COLOR && ed.sub == "mix"))
-    val cropping = ed.tool == MainTool.CROP || ed.tool == MainTool.REMOVE || (ed.tool == MainTool.MASKING && ed.selectedMask != null) || curving || targeting
+    val cropping = ed.tool == MainTool.CROP || ed.tool == MainTool.REMOVE || (ed.tool == MainTool.MASKING && ed.selectedMask != null) || curving || targeting ||
+        ed.paramTool != null
     // a sideways swipe opens the next photo only where the reference allows it: not in Presets,
     // Profiles, Masking, Remove or Crop (there a slip of the finger shouldn't leave the photo)
-    val swipeable = when (ed.tool) {
+    val swipeable = ed.paramTool == null && when (ed.tool) {
         MainTool.PRESETS, MainTool.MASKING, MainTool.REMOVE, MainTool.CROP -> false
         MainTool.EDIT -> ed.section != EditSection.PROFILES
         else -> true
     }
     // Masking and Remove keep the reference's "free scroll": one finger is the tool's, two move and
     // zoom the photo, which may then be dragged well past its edges (even unzoomed, from under a panel)
-    val freeScroll = ed.tool == MainTool.MASKING || ed.tool == MainTool.REMOVE
+    // (a tool of sliders likewise: one finger chooses and sets its sliders, two move and zoom the photo)
+    val freeScroll = ed.tool == MainTool.MASKING || ed.tool == MainTool.REMOVE || ed.paramTool != null
     LaunchedEffect(cropping, freeScroll) {
         if (cropping && !freeScroll) {
             zoomAnim.snapTo(1f)
@@ -1531,6 +1577,8 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
         } else if (ed.tool == MainTool.MASKING && ed.maskSection != "new" && mask != null && geometry != null && image != null && !ed.showingCropView) {
             MaskOverlay(vm, ed, mask, geometry, IntSize(image.width, image.height), Modifier.fillMaxSize().then(onPhoto))
         }
+        // a tool of sliders: its gestures on the photo (choose a slider, set it, hold to see the photo before)
+        ed.paramTool?.let { ToolGestureLayer(vm, ed, it, Modifier.fillMaxSize()) }
         if (ed.tool == MainTool.REMOVE && !ed.showingCropView && geometry != null && image != null) {
             RemoveOverlay(vm, ed, geometry, IntSize(image.width, image.height), Modifier.fillMaxSize().then(onPhoto))
         }

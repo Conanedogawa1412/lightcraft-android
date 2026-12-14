@@ -880,4 +880,25 @@
     <string name="stats_open">Opened in %1$s ms</string>
     <string name="stats_gpu">GPU: %1$s</string>
     <string name="stats_cpu">CPU (%1$s)</string>
+    <!-- The editor's bar, Tools and the stack of edits -->
+    <string name="cat_adjust">Adjust</string>
+    <string name="cat_retouch">Retouch</string>
+    <string name="cat_effects">Effects</string>
+    <string name="cat_creative">Creative</string>
+    <string name="tool_basic">Tune image</string>
+    <string name="tool_mix">HSL mixer</string>
+    <string name="tool_crop">Crop</string>
+    <string name="tool_perspective">Perspective</string>
+    <string name="tool_heal">Healing</string>
+    <string name="tool_structure">Structure</string>
+    <string name="tool_black_and_white">Black &amp; white</string>
+    <string name="tab_styles">Styles</string>
+    <string name="tab_favorites">Favorites</string>
+    <string name="tab_tools">Tools</string>
+    <string name="favorites_hint">Long-press a tool to add it to Favorites.</string>
+    <string name="favorite_added">Added to Favorites</string>
+    <string name="favorite_removed">Removed from Favorites</string>
+    <string name="edit_stack">Edits</string>
+    <string name="edit_stack_empty">No edits yet.</string>
+    <string name="export">Export</string>
 </resources>

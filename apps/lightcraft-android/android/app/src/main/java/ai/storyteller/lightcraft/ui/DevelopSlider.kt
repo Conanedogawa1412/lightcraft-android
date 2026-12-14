@@ -60,7 +60,7 @@ import kotlin.math.sign
  * the reference spreads piecewise (2000–7900 K over 59 % of the track, then 7900–10000, 10000–17000
  * and 17000–50000 K) so the useful temperatures get most of it.
  */
-private class SliderScale(private val min: Double, private val max: Double, private val kelvin: Boolean) {
+internal class SliderScale(private val min: Double, private val max: Double, private val kelvin: Boolean) {
     fun position(v: Double): Float {
         val p = if (kelvin) kelvinPosition(v.coerceIn(min, max)) else (v - min) / (max - min)
         return p.toFloat().coerceIn(0f, 1f)

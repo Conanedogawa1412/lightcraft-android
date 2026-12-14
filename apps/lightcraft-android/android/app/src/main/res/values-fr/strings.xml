@@ -895,4 +895,25 @@
     <string name="stats_open">Ouverture : %1$s ms</string>
     <string name="stats_gpu">GPU : %1$s</string>
     <string name="stats_cpu">CPU (%1$s)</string>
+    <!-- The editor's bar, Tools and the stack of edits -->
+    <string name="cat_adjust">Réglages</string>
+    <string name="cat_retouch">Retouche</string>
+    <string name="cat_effects">Effets</string>
+    <string name="cat_creative">Créatif</string>
+    <string name="tool_basic">Réglages de base</string>
+    <string name="tool_mix">Mélangeur TSL</string>
+    <string name="tool_crop">Recadrer</string>
+    <string name="tool_perspective">Perspective</string>
+    <string name="tool_heal">Correcteur</string>
+    <string name="tool_structure">Structure</string>
+    <string name="tool_black_and_white">Noir et blanc</string>
+    <string name="tab_styles">Styles</string>
+    <string name="tab_favorites">Favoris</string>
+    <string name="tab_tools">Outils</string>
+    <string name="favorites_hint">Appui long sur un outil pour l’ajouter aux favoris.</string>
+    <string name="favorite_added">Ajouté aux favoris</string>
+    <string name="favorite_removed">Retiré des favoris</string>
+    <string name="edit_stack">Retouches</string>
+    <string name="edit_stack_empty">Aucune retouche pour l’instant.</string>
+    <string name="export">Exporter</string>
 </resources>

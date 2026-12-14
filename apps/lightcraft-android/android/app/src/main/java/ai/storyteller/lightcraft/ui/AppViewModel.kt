@@ -253,6 +253,25 @@ class EditorState(val photoId: ULong, info: PhotoInfo, val device: DeviceOrigin?
     /** The pill under the top bar while a value's slider beside the mask part's bar is open ("Refine: +50"). */
     var barPill by mutableStateOf<String?>(null)
 
+    /** An open tool of sliders (its gestures on the photo, its sliders under it), if any. */
+    var paramTool by mutableStateOf<EditTool?>(null)
+
+    /** The slider of [paramTool] picked (index in its params). */
+    var paramIndex by mutableIntStateOf(0)
+
+    /** A tool that opened one of the editor's own screens (crop, masks…), if any: ✕ and ✓ close it. */
+    var legacyTool by mutableStateOf<EditTool?>(null)
+
+    /** The bar's open tab: `favorites` (shown) or none. */
+    var shellTab by mutableStateOf("favorites")
+
+    /** Tools (all the tools by category) is open; the stack of edits is open. */
+    var toolsSheet by mutableStateOf(false)
+    var stackSheet by mutableStateOf(false)
+
+    /** The settings groups changed since import (the engine's `modified_groups`), for the stack. */
+    var modifiedGroups by mutableStateOf<Set<String>>(emptySet())
+
     /** The masks' pictures in Masking's column: what each selects, white on black (by mask id). */
     var maskThumbs by mutableStateOf<Map<UInt, ImageBitmap>>(emptyMap())
 
@@ -1932,8 +1951,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         editor?.let {
             if (it.photoId != p.id) viewModelScope.launch { discardUntouched(it) }
             ed.viewport = it.viewport
-            ed.tool = it.tool.takeIf { t -> t != MainTool.CROP }
-            ed.section = it.section.takeIf { s -> s != EditSection.PROFILES && (s != EditSection.DEVELOP || p.raw) }
+            ed.shellTab = it.shellTab
             ed.effectsTab = it.effectsTab
             ed.developTab = it.developTab
             ed.detailTab = it.detailTab
@@ -3740,6 +3758,269 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { say(tr(R.string.msg_export_failed, it.message.orEmpty())) }
         }
     }
+
+    // ------------------------------------------------------------------ tools, favourites and the stack of edits
+
+    /** The favourite tools' ids (Favorites, in the bar), kept between launches. */
+    var favorites by mutableStateOf(prefs.getString("favorites", null)?.split(',')?.filter { it.isNotBlank() } ?: defaultFavorites)
+        private set
+
+    /** A long press on a tool: into Favorites, or out of them. */
+    fun toggleFavorite(id: String) {
+        val on = id !in favorites
+        favorites = if (on) favorites + id else favorites - id
+        prefs.edit().putString("favorites", favorites.joinToString(",")).apply()
+        say(tr(if (on) R.string.favorite_added else R.string.favorite_removed))
+    }
+
+    /** Tools opened from elsewhere (later phases: red eye, points, face…), by id. */
+    internal val customTools = HashMap<String, (EditorState) -> Unit>()
+
+    /** Open [tool]: a tool of sliders over the photo, or the editor's own screen it stands for. */
+    fun openTool(tool: EditTool) {
+        val ed = editor ?: return
+        if (ed.paramTool != null || ed.legacyTool != null || ed.tool != null) return
+        ed.toolsSheet = false
+        ed.sub = null
+        ed.targeting = null
+        when (tool.kind) {
+            ToolKind.AUTO -> {
+                runAction(QuickAction.AUTO)
+                noteApplied(ed, "basic")
+            }
+            ToolKind.SLIDERS -> {
+                ed.paramIndex = 0
+                markMode(ed)
+                ed.paramTool = tool
+                if (tool.blackAndWhite && ed.state?.blackAndWhite != true) edit { it.execute("develop.treatment", JSONObject().put("bw", true).toString()) }
+            }
+            ToolKind.CROP -> {
+                ed.legacyTool = tool
+                selectTool(MainTool.CROP)
+            }
+            ToolKind.PROFILES -> {
+                ed.legacyTool = tool
+                ed.tool = MainTool.EDIT
+                selectSection(EditSection.PROFILES)
+            }
+            ToolKind.MASKS, ToolKind.BRUSH -> {
+                ed.legacyTool = tool
+                selectTool(MainTool.MASKING)
+                if (tool.kind == ToolKind.BRUSH) addMask("brush")
+            }
+            else -> {
+                ed.legacyTool = tool
+                markMode(ed)
+                when (tool.kind) {
+                    ToolKind.CURVE -> {
+                        ed.tool = MainTool.EDIT
+                        ed.section = EditSection.LIGHT
+                        openCurve()
+                    }
+                    ToolKind.MIX -> {
+                        ed.tool = MainTool.EDIT
+                        ed.section = EditSection.COLOR
+                        ed.sub = "mix"
+                    }
+                    ToolKind.GRADING -> {
+                        ed.tool = MainTool.EDIT
+                        ed.section = EditSection.COLOR
+                        ed.sub = "grading"
+                    }
+                    ToolKind.DEVELOP -> {
+                        ed.tool = MainTool.EDIT
+                        ed.section = EditSection.DEVELOP
+                    }
+                    ToolKind.OPTICS -> {
+                        ed.tool = MainTool.EDIT
+                        ed.section = EditSection.OPTICS
+                    }
+                    ToolKind.HEAL -> selectTool(MainTool.REMOVE)
+                    ToolKind.STYLES -> selectTool(MainTool.PRESETS)
+                    ToolKind.CUSTOM -> customTools[tool.id]?.invoke(ed)
+                    else -> {}
+                }
+            }
+        }
+        requestView()
+    }
+
+    /** ✓: keep the open tool's changes and close it. */
+    fun applyTool() {
+        val ed = editor ?: return
+        ed.paramTool?.let { t ->
+            ed.paramTool = null
+            ed.modeMark = null
+            ed.barPill = null
+            noteApplied(ed, t.id)
+            refreshStack()
+            return
+        }
+        val t = ed.legacyTool ?: return
+        when (t.kind) {
+            ToolKind.CROP -> if (ed.tool == MainTool.CROP) applyCrop()
+            ToolKind.PROFILES -> if (ed.section == EditSection.PROFILES) applyProfiles()
+            ToolKind.MASKS, ToolKind.BRUSH -> if (ed.maskingMode) applyMasking()
+            else -> {}
+        }
+        ed.modeMark = null
+        closeLegacy(ed)
+        noteApplied(ed, if (t.kind == ToolKind.BRUSH) "masks" else t.id)
+        refreshStack()
+    }
+
+    /** ✕: take back every change the open tool made, and close it. */
+    fun cancelTool() {
+        val ed = editor ?: return
+        if (ed.paramTool != null) {
+            ed.paramTool = null
+            ed.barPill = null
+            discardMode(ed)
+            refreshStack()
+            return
+        }
+        val t = ed.legacyTool ?: return
+        when (t.kind) {
+            ToolKind.CROP -> if (ed.tool == MainTool.CROP) cancelCrop() else discardMode(ed)
+            ToolKind.PROFILES -> if (ed.section == EditSection.PROFILES) cancelProfiles() else discardMode(ed)
+            ToolKind.MASKS, ToolKind.BRUSH -> if (ed.maskingMode) cancelMasking() else discardMode(ed)
+            else -> discardMode(ed)
+        }
+        closeLegacy(ed)
+        refreshStack()
+    }
+
+    /** The editor's own screen a tool opened has closed by itself (its own Cancel or Apply, its Done). */
+    fun legacyClosed() {
+        val ed = editor ?: return
+        val t = ed.legacyTool ?: return
+        ed.modeMark = null
+        closeLegacy(ed)
+        noteApplied(ed, if (t.kind == ToolKind.BRUSH) "masks" else t.id)
+        refreshStack()
+    }
+
+    private fun closeLegacy(ed: EditorState) {
+        ed.legacyTool = null
+        ed.tool = null
+        ed.section = null
+        ed.sub = null
+        ed.targeting = null
+        ed.pickingWb = false
+        ed.maskSection = null
+        ed.maskPicker = null
+        ed.rangePicker = null
+        ed.selectedSpot = null
+        requestView()
+    }
+
+    /** The order tools were first applied to a photo in (its stack), kept with the app. */
+    private fun stackOrder(photo: ULong): List<String> = prefs.getString("stack:$photo", null)?.split(',')?.filter { it.isNotBlank() } ?: emptyList()
+
+    private fun noteApplied(ed: EditorState, id: String) {
+        val order = stackOrder(ed.photoId)
+        if (id !in order) prefs.edit().putString("stack:${ed.photoId}", (order + id).joinToString(",")).apply()
+    }
+
+    /** Values a hidden tool set aside (control id → value), if it is hidden. */
+    private fun hiddenValues(photo: ULong, tool: String): JSONObject? = prefs.getString("hidden:$photo:$tool", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /** Read again which settings groups differ from the photo as imported (the stack's legacy tools). */
+    fun refreshStack() {
+        val ed = editor ?: return
+        val e = engine ?: return
+        viewModelScope.launch {
+            runCatching { e.command { modifiedGroups(ed.photoId) } }.onSuccess { ed.modifiedGroups = it.toSet() }
+        }
+    }
+
+    /** Whether [tool] has changed the photo (sliders off their defaults, or its settings group). */
+    private fun applied(ed: EditorState, tool: EditTool): Boolean = when (tool.kind) {
+        ToolKind.SLIDERS -> tool.params.any { ed.paramControl(it)?.isChanged == true } || (tool.blackAndWhite && ed.state?.blackAndWhite == true)
+        ToolKind.BRUSH, ToolKind.AUTO, ToolKind.STYLES, ToolKind.DEVELOP -> false
+        else -> tool.group != null && tool.group in ed.modifiedGroups
+    }
+
+    /** The stack of edits: the tools applied (or hidden), in the order they were first applied. */
+    fun stackItems(ed: EditorState): List<StackItem> {
+        val order = stackOrder(ed.photoId)
+        val shown = toolsFor(ed).filter { t -> applied(ed, t) || hiddenValues(ed.photoId, t.id) != null || (t.kind == ToolKind.MASKS && ed.masks.isNotEmpty() && ed.masks.none { it.visible }) }
+        return shown.sortedBy { t -> order.indexOf(t.id).let { if (it < 0) 1000 + editTools.indexOf(t) else it } }
+            .map { t -> StackItem(t, hiddenValues(ed.photoId, t.id) != null || (t.kind == ToolKind.MASKS && ed.masks.isNotEmpty() && ed.masks.none { it.visible })) }
+    }
+
+    fun canHide(tool: EditTool) = tool.kind == ToolKind.SLIDERS || tool.kind == ToolKind.MASKS
+
+    /** Hide [tool] (its values set aside, the sliders back at their defaults) or show it again. */
+    fun setToolHidden(tool: EditTool, hide: Boolean) {
+        val ed = editor ?: return
+        val key = "hidden:${ed.photoId}:${tool.id}"
+        if (tool.kind == ToolKind.MASKS) {
+            val ids = ed.masks.map { it.id }
+            edit(after = { refreshMasks() }) { s -> ids.forEach { id -> s.execute("mask.visible", JSONObject().put("id", id.toLong()).put("visible", !hide).toString()) } }
+            return
+        }
+        if (hide) {
+            val values = JSONObject()
+            tool.params.mapNotNull { ed.paramControl(it) }.filter { it.isChanged }.forEach { values.put(it.id, it.value) }
+            if (tool.blackAndWhite && ed.state?.blackAndWhite == true) values.put("treatment.bw", true)
+            prefs.edit().putString(key, values.toString()).apply()
+            edit(after = ::refreshStack) { s -> resetTool(s, tool, values) }
+        } else {
+            val values = hiddenValues(ed.photoId, tool.id) ?: return
+            prefs.edit().remove(key).apply()
+            edit(after = ::refreshStack) { s ->
+                s.beginAdjustment(tool.label)
+                try {
+                    values.keys().forEach { k -> if (k == "treatment.bw") s.execute("develop.treatment", JSONObject().put("bw", true).toString()) else s.setControl(k, values.getDouble(k)) }
+                } finally {
+                    s.endAdjustment()
+                }
+            }
+        }
+    }
+
+    /** [tool]'s sliders back to their defaults (and its black and white off), as one step. */
+    private fun resetTool(s: ai.storyteller.lightcraft.core.MobileSession, tool: EditTool, values: JSONObject) {
+        s.beginAdjustment(tool.label)
+        try {
+            values.keys().forEach { k -> if (k == "treatment.bw") s.execute("develop.treatment", JSONObject().put("bw", false).toString()) else s.resetControl(k) }
+        } finally {
+            s.endAdjustment()
+        }
+    }
+
+    /** Take [tool] off the photo: its sliders back to their defaults, or its screen's edits removed. */
+    fun deleteTool(tool: EditTool) {
+        val ed = editor ?: return
+        prefs.edit().remove("hidden:${ed.photoId}:${tool.id}").putString("stack:${ed.photoId}", (stackOrder(ed.photoId) - tool.id).joinToString(",")).apply()
+        val after = { refreshStack(); refreshMasks(); refreshSpots() }
+        when (tool.kind) {
+            ToolKind.SLIDERS -> {
+                val values = JSONObject()
+                tool.params.mapNotNull { ed.paramControl(it) }.filter { it.isChanged }.forEach { values.put(it.id, it.value) }
+                if (tool.blackAndWhite && ed.state?.blackAndWhite == true) values.put("treatment.bw", true)
+                edit(after = after) { s -> resetTool(s, tool, values) }
+            }
+            ToolKind.CROP -> edit(after = after) { it.execute("crop.reset", "{}") }
+            ToolKind.MASKS -> edit(after = after) { it.execute("mask.deleteAll", "{}") }
+            ToolKind.HEAL -> edit(after = after) { it.execute("develop.merge", JSONObject().put("settings", JSONObject().put("spots", JSONArray())).put("label", "Reset Remove").toString()) }
+            else -> {
+                val section = when (tool.kind) {
+                    ToolKind.CURVE -> "curve"
+                    ToolKind.MIX -> "mixer"
+                    ToolKind.GRADING -> "grading"
+                    ToolKind.PROFILES -> "profile"
+                    ToolKind.OPTICS -> "optics"
+                    else -> null
+                }
+                if (section != null) edit(after = after) { it.execute("develop.resetSection", JSONObject().put("section", section).toString()) } else customDelete[tool.id]?.invoke(ed)
+            }
+        }
+    }
+
+    /** How later phases' tools are taken off the photo (by id). */
+    internal val customDelete = HashMap<String, (EditorState) -> Unit>()
 
     companion object {
         /** Long edge the grid asks for (the engine caches thumbnails at 128, 256, 384 and 512 px). */
