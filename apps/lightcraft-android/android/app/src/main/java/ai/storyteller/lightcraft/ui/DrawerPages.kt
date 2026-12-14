@@ -208,6 +208,7 @@ fun PreferencesPage(vm: AppViewModel, onBack: () -> Unit) {
                     gpu = v
                     vm.setGpu(v)
                 }
+                PageSwitch(tr(R.string.render_stats), tr(R.string.render_stats_note), vm.showRenderStats) { vm.setRenderStats(it) }
             }
         }
     }

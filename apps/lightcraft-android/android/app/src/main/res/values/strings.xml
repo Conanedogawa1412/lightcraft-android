@@ -870,4 +870,14 @@
     <!-- Short names for the editor's tool rows (a cell of about 64 dp) -->
     <string name="tool_presets">Presets</string>
     <string name="tool_fix_angle">Fix angle</string>
+    <!-- Preferences › Show render timings -->
+    <string name="render_stats">Show render timings</string>
+    <string name="render_stats_note">The times of the last render over the photo, to check how smooth the preview is.</string>
+    <string name="stats_draft">Draft</string>
+    <string name="stats_full">Full</string>
+    <string name="stats_line">%1$s %2$s×%3$s · engine %4$s ms · image %5$s ms</string>
+    <string name="stats_fps">%1$s fps while dragging · draft budget %2$s k px</string>
+    <string name="stats_open">Opened in %1$s ms</string>
+    <string name="stats_gpu">GPU: %1$s</string>
+    <string name="stats_cpu">CPU (%1$s)</string>
 </resources>

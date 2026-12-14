@@ -885,4 +885,14 @@
     <!-- Short names for the editor's tool rows (a cell of about 64 dp) -->
     <string name="tool_presets">Préréglages</string>
     <string name="tool_fix_angle">Redresser</string>
+    <!-- Preferences › Show render timings -->
+    <string name="render_stats">Afficher les mesures de rendu</string>
+    <string name="render_stats_note">Temps du dernier rendu affichés sur la photo, pour vérifier la fluidité de l’aperçu.</string>
+    <string name="stats_draft">Brouillon</string>
+    <string name="stats_full">Plein</string>
+    <string name="stats_line">%1$s %2$s×%3$s · moteur %4$s ms · image %5$s ms</string>
+    <string name="stats_fps">%1$s i/s pendant le geste · budget brouillon %2$s k px</string>
+    <string name="stats_open">Ouverture : %1$s ms</string>
+    <string name="stats_gpu">GPU : %1$s</string>
+    <string name="stats_cpu">CPU (%1$s)</string>
 </resources>

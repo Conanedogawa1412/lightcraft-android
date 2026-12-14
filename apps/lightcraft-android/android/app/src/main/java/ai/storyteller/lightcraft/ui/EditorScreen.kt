@@ -1514,6 +1514,8 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
         }
         // the reference's File Info: where the photo is in the grid, its name and when it was taken; with no tool open
         if (vm.viewOverlay == "info" && ed.tool == null) FileInfo(vm, ed, Modifier.align(Alignment.TopStart).padding(start = 10.dp, top = 62.5.dp))
+        // Preferences › Show render timings: the last render's times, the drag's frame rate, the renderer
+        if (vm.showRenderStats) RenderStatsView(vm, ed, Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp))
         val geometry = ed.geometry
         // the tools' overlays moved and scaled with the photo (their touches come back in the photo's place)
         val onPhoto = Modifier.graphicsLayer {
@@ -1840,5 +1842,27 @@ private fun ChoiceMenu(title: String, choices: List<Pair<String, String>>, previ
                 }
             }
         }
+    }
+}
+
+/**
+ * The render timings over the photo (Preferences › Show render timings): the last render (draft or
+ * full, its size, the engine's time and the bitmap's), the frames shown in the last second of a
+ * drag, the draft budget, the time the photo took to open and the renderer (GPU or CPU, and why).
+ */
+@Composable
+private fun RenderStatsView(vm: AppViewModel, ed: EditorState, modifier: Modifier) {
+    val st = vm.renderStats
+    val lines = buildList {
+        if (st != null) {
+            add(tr(R.string.stats_line, tr(if (st.draft) R.string.stats_draft else R.string.stats_full), "${st.width}", "${st.height}", "%.1f".format(st.engineMs), "%.1f".format(st.bitmapMs)))
+            add(tr(R.string.stats_fps, "${st.fps}", "${st.draftBudget / 1000}"))
+        }
+        ed.openMs?.let { add(tr(R.string.stats_open, "$it")) }
+        vm.renderBackend?.let { add(it) }
+    }
+    if (lines.isEmpty()) return
+    Column(modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+        lines.forEach { Text(it, color = Color.White, fontFamily = Inter, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }

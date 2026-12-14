@@ -63,8 +63,33 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A draft's pixel budget (about 0.35 MP): what a slider drag renders at each move. */
+/** A draft's first pixel budget (about 0.35 MP): what a slider drag renders at each move, adapted as it goes. */
 private const val DRAFT_PIXELS = 350_000f
+
+/** The draft budget's bounds: it shrinks on a slow phone and grows on a fast one, between these. */
+private const val DRAFT_PIXELS_MIN = 120_000f
+private const val DRAFT_PIXELS_MAX = 700_000f
+
+/**
+ * What a draft may take (engine and bitmap, ms) for the photo to follow the finger at 60 frames a second:
+ * a frame is 16.7 ms and the screen needs the rest for drawing.
+ */
+private const val DRAFT_TARGET_MS = 12f
+
+/** One render's timings, as the editor's render timings show them (Preferences › Show render timings). */
+class RenderStats(
+    val draft: Boolean,
+    val width: Int,
+    val height: Int,
+    /** The engine's render (ms), the call included. */
+    val engineMs: Float,
+    /** Turning its pixels into the bitmap shown (ms). */
+    val bitmapMs: Float,
+    /** Drafts shown in the last second of a drag. */
+    val fps: Int,
+    /** The draft budget now (pixels). */
+    val draftBudget: Int,
+)
 
 /** A snackbar message, with an optional action. */
 class UiMessage(val text: String, val actionLabel: String? = null, val action: (() -> Unit)? = null)
@@ -307,6 +332,10 @@ class EditorState(val photoId: ULong, info: PhotoInfo, val device: DeviceOrigin?
 
     /** The view has the photo's own render (not a stand-in). */
     internal var rendered = false
+
+    /** When the photo was opened, and how long its first full-quality view took (ms), for the render timings. */
+    internal var openedAt = 0L
+    var openMs by mutableStateOf<Long?>(null)
 
     /** The control being dragged: an engine interaction is open for it (one undo step). */
     internal var adjusting: String? = null
@@ -600,6 +629,71 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The bitmaps slider drags' drafts are drawn into, used again from one draft to the next. */
     private val draftBitmaps = DraftBitmaps()
+
+    /**
+     * The draft budget (pixels), adapted to this phone: after each draft, smaller when it took longer than
+     * [DRAFT_TARGET_MS], larger when it took well under, so a drag stays at 60 frames a second at the
+     * sharpest draft the phone affords.
+     */
+    private var draftPixels = DRAFT_PIXELS
+
+    /** When the drafts of the last second were shown (ms, elapsed realtime), for the frame rate. */
+    private val draftTimes = ArrayDeque<Long>()
+
+    /** Show the editor's render timings over the photo (Preferences), kept between launches. */
+    var showRenderStats by mutableStateOf(prefs.getBoolean("renderStats", false))
+        private set
+
+    /** The last render's timings, and the renderer (GPU and its adapter, or CPU and why). */
+    var renderStats by mutableStateOf<RenderStats?>(null)
+        private set
+    var renderBackend by mutableStateOf<String?>(null)
+        private set
+
+    fun setRenderStats(on: Boolean) {
+        showRenderStats = on
+        prefs.edit().putBoolean("renderStats", on).apply()
+        if (on) refreshBackend()
+    }
+
+    /** Which renderer the last view used: the GPU (its adapter) or the CPU (why). */
+    private fun refreshBackend() {
+        val e = engine ?: return
+        viewModelScope.launch {
+            val gpu = runCatching { JSONObject(e.command { execute("app.gpu", "") }) }.getOrNull() ?: return@launch
+            val text = { k: String -> gpu.optString(k).takeIf { it.isNotBlank() && it != "null" } }
+            val fallback = text("lastFallback")
+            renderBackend = when {
+                gpu.optBoolean("available") && gpu.optBoolean("enabled", true) && fallback == null -> tr(R.string.stats_gpu, text("adapter") ?: "Vulkan")
+                else -> tr(R.string.stats_cpu, fallback ?: text("reason") ?: tr(R.string.about_no_gpu))
+            }
+        }
+    }
+
+    /** Note [req]'s timings: the frame rate, the draft budget for the next draft, the open time, the log. */
+    private fun noteRender(ed: EditorState, req: ViewRequest, width: Int, height: Int, engineMs: Float, bitmapMs: Float) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (req.draft) {
+            draftTimes.addLast(now)
+            val took = engineMs + bitmapMs
+            draftPixels = when {
+                took > DRAFT_TARGET_MS * 1.15f -> draftPixels * 0.85f
+                took < DRAFT_TARGET_MS * 0.6f -> draftPixels * 1.1f
+                else -> draftPixels
+            }.coerceIn(DRAFT_PIXELS_MIN, DRAFT_PIXELS_MAX)
+        } else if (ed.openMs == null && !req.before && !req.crop) {
+            ed.openMs = now - ed.openedAt
+        }
+        while (draftTimes.isNotEmpty() && now - draftTimes.first() > 1000) draftTimes.removeFirst()
+        if (!showRenderStats) return
+        val stats = RenderStats(req.draft, width, height, engineMs, bitmapMs, draftTimes.size, draftPixels.toInt())
+        renderStats = stats
+        if (!req.draft) refreshBackend()
+        android.util.Log.i(
+            "LightCraftPerf",
+            "${if (req.draft) "draft" else "full"} ${width}x$height engine ${"%.1f".format(engineMs)} ms bitmap ${"%.1f".format(bitmapMs)} ms fps ${stats.fps} budget ${stats.draftBudget}",
+        )
+    }
 
     /** The latest view the editor wants: a busy render loop skips straight to the newest. */
     private val viewRequests = MutableStateFlow<ViewRequest?>(null)
@@ -1847,6 +1941,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ed.cropTab = it.cropTab
         }
         ed.image = thumbnails.peek(thumbnailKey(p)) // a stand-in until the view is rendered
+        ed.openedAt = android.os.SystemClock.elapsedRealtime()
         editor = ed
         // what the desktop loupe shows meanwhile: the last view render, a raw's embedded JPEG or a thumbnail
         viewModelScope.launch {
@@ -1970,7 +2065,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun draftScale(vp: IntSize): Float {
         val pixels = vp.width.toFloat() * vp.height.toFloat()
-        return if (pixels <= 0f) 0.5f else kotlin.math.sqrt(DRAFT_PIXELS / pixels).coerceIn(0.25f, 0.5f)
+        return if (pixels <= 0f) 0.5f else kotlin.math.sqrt(draftPixels / pixels).coerceIn(0.2f, 0.6f)
     }
 
     /** The mask the view shows over the photo, as the masking options ask (none outside Masking). */
@@ -2034,15 +2129,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ed = editor?.takeIf { it.photoId == req.photo } ?: return@collect
             if (obsolete(req)) return@collect
             ed.rendering = true
+            var engineMs = 0f
+            var bitmapMs = 0f
             val result = withContext(e.viewRenders) {
                 runCatching {
+                    val t0 = System.nanoTime()
                     val img = if (req.crop) {
                         e.session.renderCropView(req.photo, req.width.toUInt(), req.height.toUInt(), req.draft)
                     } else {
                         e.session.renderView(req.photo, req.width.toUInt(), req.height.toUInt(), req.draft, req.before, req.mask)
                     }
+                    val t1 = System.nanoTime()
+                    engineMs = (t1 - t0) / 1e6f
                     // finished too late to be of use: not even turned into a bitmap
-                    if (obsolete(req)) null else img.histogram to (if (req.draft) draftBitmaps.fill(img) else img.toImageBitmap())
+                    if (obsolete(req)) {
+                        null
+                    } else {
+                        val bitmap = if (req.draft) draftBitmaps.fill(img) else img.toImageBitmap()
+                        bitmapMs = (System.nanoTime() - t1) / 1e6f
+                        img.histogram to bitmap
+                    }
                 }
             }
             // (an obsolete draft is dropped: the newer request it gave way to is rendered next)
@@ -2055,6 +2161,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .mapCatching { checkNotNull(it) }
                     .onSuccess { (histogram, bitmap) ->
                         ed.image = bitmap
+                        noteRender(ed, req, bitmap.width, bitmap.height, engineMs, bitmapMs)
                         // zoomed in, the part on screen again, of this render (a draft's comes with the next)
                         if (!req.draft) requestDetail()
                         ed.histogram = histogram
