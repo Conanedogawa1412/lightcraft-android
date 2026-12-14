@@ -1,0 +1,3 @@
+* Clipping warnings and before/after side by side
+* HDR merge, panorama and match exposure on selected photos
+* Find dust tool
