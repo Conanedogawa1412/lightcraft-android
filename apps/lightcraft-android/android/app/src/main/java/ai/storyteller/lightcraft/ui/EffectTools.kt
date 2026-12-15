@@ -153,6 +153,7 @@ val effectTools: List<EditTool> = listOf(
     EditTool("frames", R.string.tool_frames, MdIcon.Frames, ToolCategory.CREATIVE, params = p2("fx.frameSize", "fx.frameDark"), custom = ChoiceTool("fx.frame", listOf(R.string.frame_none, R.string.frame_plain, R.string.frame_rounded, R.string.frame_double, R.string.frame_instant, R.string.frame_film, R.string.frame_soft), first = 1.0)),
     EditTool("canvas", R.string.tool_canvas, MdIcon.AspectRatio, ToolCategory.CREATIVE, params = p2("fx.canvas", "fx.canvasDark"), custom = ChoiceTool("fx.canvasMode", listOf(R.string.canvas_colour, R.string.canvas_blur, R.string.canvas_fill), first = 0.0, also = mapOf("fx.canvas" to 20.0))),
     EditTool("dust", R.string.tool_dust, MdIcon.Search, ToolCategory.RETOUCH, ToolKind.CUSTOM, custom = DustTool),
+    EditTool("blemish", R.string.tool_blemish, MdIcon.Face, ToolCategory.RETOUCH, ToolKind.CUSTOM, custom = BlemishTool),
     EditTool("rotation", R.string.tool_rotation, MdIcon.CropRotate, ToolCategory.CREATIVE, params = listOf(ToolParam("crop.angle")), custom = VariantsTool(emptyList(), listOf(
         ChipAction(R.string.straighten_auto, "crop.autoStraighten"),
         ChipAction(R.string.rotate_90, "photo.rotateRight"),

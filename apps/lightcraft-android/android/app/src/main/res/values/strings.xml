@@ -1089,4 +1089,11 @@
     <string name="no_red_eye_found">Faces found, no red eye.</string>
     <string name="no_red_eye_here">No red eye here.</string>
     <string name="red_eyes_fixed">Eyes fixed: %1$s · %2$s ms</string>
+    <!-- Retouch: skin blemishes found on the faces (built-in face landmarks) -->
+    <string name="tool_blemish">Blemishes</string>
+    <string name="msg_no_blemish">No blemishes found</string>
+    <plurals name="blemish_found">
+        <item quantity="one">%d blemish healed</item>
+        <item quantity="other">%d blemishes healed</item>
+    </plurals>
 </resources>

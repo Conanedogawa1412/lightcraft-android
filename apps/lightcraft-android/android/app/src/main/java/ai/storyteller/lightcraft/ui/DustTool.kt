@@ -14,11 +14,11 @@ import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
 /**
- * Find dust: the sensor's dust spots (small soft dark spots on smooth areas: a sky, a wall) found
- * by the engine (`spot.findDust`) and healed, one undo step per search. Three sensitivities; ✕
- * takes back every spot the tool added.
+ * Find spots and heal them, one undo step per search, at three sensitivities; ✕ takes back every spot the tool
+ * added. Dust: the sensor's dust spots (small soft dark spots on smooth areas: a sky, a wall), `spot.findDust`.
+ * Blemishes: small dark or red spots on the skin of the faces the built-in face landmarks find, `spot.findBlemishes`.
  */
-object DustTool : CustomTool {
+class SpotSearchTool(private val command: String, private val none: Int, private val found: Int) : CustomTool {
     private val levels = listOf(R.string.var_low to 30.0, R.string.var_medium to 50.0, R.string.var_high to 75.0)
 
     override fun open(vm: AppViewModel, ed: EditorState) {
@@ -30,8 +30,8 @@ object DustTool : CustomTool {
         var n = 0
         vm.toolEdit(after = {
             vm.refreshStack()
-            vm.tell(if (n == 0) tr(R.string.msg_no_dust) else trn(R.plurals.dust_found, n, n))
-        }) { s -> n = JSONObject(s.execute("spot.findDust", JSONObject().put("sensitivity", sensitivity).toString())).optInt("added") }
+            vm.tell(if (n == 0) tr(none) else trn(found, n, n))
+        }) { s -> n = JSONObject(s.execute(command, JSONObject().put("sensitivity", sensitivity).toString())).optInt("added") }
     }
 
     @Composable
@@ -41,3 +41,6 @@ object DustTool : CustomTool {
         }
     }
 }
+
+val DustTool = SpotSearchTool("spot.findDust", R.string.msg_no_dust, R.plurals.dust_found)
+val BlemishTool = SpotSearchTool("spot.findBlemishes", R.string.msg_no_blemish, R.plurals.blemish_found)

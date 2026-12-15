@@ -1108,4 +1108,12 @@
     <string name="no_red_eye_found">Visages trouvés, aucun œil rouge.</string>
     <string name="no_red_eye_here">Aucun œil rouge ici.</string>
     <string name="red_eyes_fixed">Yeux corrigés : %1$s · %2$s ms</string>
+    <!-- Retouch: skin blemishes found on the faces (built-in face landmarks) -->
+    <string name="tool_blemish">Imperfections</string>
+    <string name="msg_no_blemish">Aucune imperfection trouvée</string>
+    <plurals name="blemish_found">
+        <item quantity="one">%d imperfection corrigée</item>
+        <item quantity="many">%d imperfections corrigées</item>
+        <item quantity="other">%d imperfections corrigées</item>
+    </plurals>
 </resources>
