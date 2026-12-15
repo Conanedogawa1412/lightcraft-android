@@ -27,12 +27,33 @@ impl crate::Session {
     }
 
     fn build_job(&mut self, id: PhotoId, max_w: usize, max_h: usize, before: bool, apply_crop: bool, thumb_bucket: Option<usize>) -> Option<RenderJob> {
+        self.build_job_as(id, max_w, max_h, before, apply_crop, thumb_bucket, None)
+    }
+
+    /// [`Self::build_job`]; `before_as` (with `before`): these "before" settings, from the source
+    /// level the edited photo's view uses, so both come out the same size.
+    #[allow(clippy::too_many_arguments)]
+    fn build_job_as(
+        &mut self,
+        id: PhotoId,
+        max_w: usize,
+        max_h: usize,
+        before: bool,
+        apply_crop: bool,
+        thumb_bucket: Option<usize>,
+        before_as: Option<DevelopSettings>,
+    ) -> Option<RenderJob> {
         let p = self.catalog.photo(id)?.clone();
-        let settings = if before { Arc::new(self.before_settings(&p)) } else { p.develop.clone() };
+        let framed_as_after = before_as.is_some();
+        let settings = match before_as {
+            Some(s) => Arc::new(s),
+            None if before => Arc::new(self.before_settings(&p)),
+            None => p.develop.clone(),
+        };
         let level = SourceLevel::for_size(if thumb_bucket.is_some() {
             max_w.max(max_h) // (grid thumbnails of tight crops stay cheap)
         } else {
-            source_edge_needed(&p, &settings, apply_crop, max_w.max(max_h))
+            source_edge_needed(&p, if framed_as_after { &p.develop } else { &settings }, apply_crop, max_w.max(max_h))
         });
         // the Before side develops with the Before settings' camera profile (or none), not the edit's
         let source = if before {
@@ -314,15 +335,14 @@ impl crate::Session {
     /// the edited one is (crop, orientation, geometry, lens corrections and an expanded canvas
     /// kept), so both sides line up pixel for pixel at the same size.
     pub fn compare_before_job(&mut self, id: PhotoId, max_w: usize, max_h: usize) -> Option<RenderJob> {
-        let mut job = self.build_job(id, max_w, max_h, true, true, None)?;
-        let p = self.catalog.photo(id)?;
-        let mut s = (*job.settings).clone();
+        let p = self.catalog.photo(id)?.clone();
+        let mut s = self.before_settings(&p);
         s.geometry = p.develop.geometry.clone();
         s.optics = p.develop.optics;
         let c = &p.develop.creative;
         s.creative = lightcraft_develop::Creative { canvas: c.canvas, canvas_mode: c.canvas_mode, canvas_dark: c.canvas_dark, ..Default::default() };
-        job.key ^= s.hash64().rotate_left(7) ^ 0x6a09_e667_f3bc_c908;
-        job.settings = Arc::new(s);
+        let mut job = self.build_job_as(id, max_w, max_h, true, true, None, Some(s))?;
+        job.key ^= 0x6a09_e667_f3bc_c908;
         Some(job)
     }
 

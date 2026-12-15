@@ -710,3 +710,27 @@ fn the_retouch_tools_commands_work() {
     }
     assert!(s.masks(id).is_empty());
 }
+
+#[test]
+fn the_comparisons_before_is_framed_as_the_photo() {
+    let s = MobileSession::demo();
+    let id = first_photo(&s);
+    s.open_photo(id).unwrap();
+    // cropped, straightened, its perspective corrected, then edited
+    s.execute("crop.set".into(), r#"{"rect": [0.1, 0.05, 0.8, 0.9]}"#.into()).unwrap();
+    s.execute("crop.straighten".into(), r#"{"angle": 4}"#.into()).unwrap();
+    s.execute("develop.set".into(), r#"{"control": "geometry.vertical", "value": 25}"#.into()).unwrap();
+    s.execute("develop.set".into(), r#"{"values": {"light.exposure": 1.5, "light.contrast": 40}}"#.into()).unwrap();
+    for (w, h) in [(320, 480), (480, 320), (97, 61)] {
+        let after = s.render_view(id, w, h, false, false, None).unwrap();
+        let before = s.render_compare_before(id, w, h).unwrap();
+        // the same frame: both are drawn into the same rectangle, so the line cuts both at the same
+        // place (a size may round one pixel apart when the edited view comes from a cached render)
+        let near = |a: u32, b: u32| a.abs_diff(b) <= 1;
+        assert!(near(before.width, after.width) && near(before.height, after.height), "{w}×{h}: {}×{} vs {}×{}", before.width, before.height, after.width, after.height);
+        assert_ne!(before.rgba, after.rgba, "the before has no edits");
+    }
+    // the long press's original (the whole photo, before its edits) is still there
+    assert!(s.render_view(id, 96, 96, false, true, None).is_ok());
+}
+
