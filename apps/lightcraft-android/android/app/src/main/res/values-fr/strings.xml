@@ -938,7 +938,7 @@
     <string name="tool_lens_blur">Flou d’objectif</string>
     <string name="no_face_found">Aucun visage trouvé : touchez chaque œil.</string>
     <string name="detecting_faces">Recherche des visages…</string>
-    <string name="red_eye_hint">Touchez un œil pour le corriger, ou un œil entouré pour le choisir.</string>
+    <string name="red_eye_hint">Touchez un œil pour le corriger seul, ou un œil entouré pour le choisir.</string>
     <string name="detect_eyes">Trouver les yeux</string>
     <string name="animal_eyes">Yeux d’animaux</string>
     <string name="delete_eye">Retirer l’œil</string>
@@ -1103,4 +1103,9 @@
     <string name="stats_chip_render">Rendu : %1$s</string>
     <string name="stats_chip_display">Affichage : %1$s</string>
     <string name="stats_chip_ai">IA : %1$s</string>
+    <!-- Red eye with the built-in face landmarks -->
+    <string name="red_eye_auto">Auto</string>
+    <string name="no_red_eye_found">Visages trouvés, aucun œil rouge.</string>
+    <string name="no_red_eye_here">Aucun œil rouge ici.</string>
+    <string name="red_eyes_fixed">Yeux corrigés : %1$s · %2$s ms</string>
 </resources>

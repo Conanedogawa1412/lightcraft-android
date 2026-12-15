@@ -921,7 +921,7 @@
     <string name="tool_lens_blur">Lens blur</string>
     <string name="no_face_found">No face found: tap each eye.</string>
     <string name="detecting_faces">Looking for faces…</string>
-    <string name="red_eye_hint">Tap an eye to correct it, or one already circled to pick it.</string>
+    <string name="red_eye_hint">Tap an eye to fix it alone, or a circled one to pick it.</string>
     <string name="detect_eyes">Find eyes</string>
     <string name="animal_eyes">Animal eyes</string>
     <string name="delete_eye">Remove the eye</string>
@@ -1084,4 +1084,9 @@
     <string name="stats_chip_render">Render: %1$s</string>
     <string name="stats_chip_display">Display: %1$s</string>
     <string name="stats_chip_ai">AI: %1$s</string>
+    <!-- Red eye with the built-in face landmarks -->
+    <string name="red_eye_auto">Auto</string>
+    <string name="no_red_eye_found">Faces found, no red eye.</string>
+    <string name="no_red_eye_here">No red eye here.</string>
+    <string name="red_eyes_fixed">Eyes fixed: %1$s · %2$s ms</string>
 </resources>
