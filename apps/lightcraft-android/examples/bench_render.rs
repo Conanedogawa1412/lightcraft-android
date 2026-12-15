@@ -97,6 +97,38 @@ fn bench_photo(s: &MobileSession, id: u64) {
         println!("{control:16} full on release       {:8.1} ms", ms(t));
         s.reset_control(control.into()).unwrap();
     }
+
+    // the creative stage (phases 4 and 5): a full view with each effect on, a draft while it moves
+    let (dw, dh) = size(new_scale);
+    for (control, value) in [
+        ("fx.glow", 60.0),
+        ("fx.tonalMid", 60.0),
+        ("fx.drama", 60.0),
+        ("fx.hdr", 60.0),
+        ("fx.vintage", 60.0),
+        ("fx.leaks", 60.0),
+        ("fx.grunge", 60.0),
+        ("fx.frame", 2.0),
+        ("fx.canvas", 20.0),
+        ("lensBlur.amount", 60.0),
+    ] {
+        s.set_control(control.into(), value).unwrap();
+        let t = Instant::now();
+        s.render_view(id, VIEW.0, VIEW.1, false, false, None).unwrap();
+        let full = ms(t);
+        let t = Instant::now();
+        s.render_view(id, dw, dh, true, false, None).unwrap();
+        println!("{control:16} full view {full:8.1} ms, draft {:6.1} ms", ms(t));
+        s.reset_control(control.into()).unwrap();
+    }
+    // the photo before, for the side by side comparison
+    let t = Instant::now();
+    s.render_view(id, VIEW.0, VIEW.1, false, true, None).unwrap();
+    println!("before (side by side)           {:8.1} ms", ms(t));
+    // an export at full size, JPEG 90
+    let t = Instant::now();
+    let out = s.export(id, String::new()).unwrap();
+    println!("export JPEG full size           {:8.1} ms  {}×{} {:.1} MB", ms(t), out.width, out.height, out.bytes.len() as f64 / 1e6);
 }
 
 /// `ppm` (P6, 16-bit, linear camera RGB) as an RGGB Bayer DNG at `out`.
