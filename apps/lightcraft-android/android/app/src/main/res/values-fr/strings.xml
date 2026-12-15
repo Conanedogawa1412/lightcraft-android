@@ -1094,4 +1094,6 @@
         <item quantity="many">Exposition égalisée sur %d photos</item>
         <item quantity="other">Exposition égalisée sur %d photos</item>
     </plurals>
+    <!-- Phase 7 -->
+    <string name="msg_merge_failed">Échec de la fusion : %1$s</string>
 </resources>

@@ -1876,7 +1876,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     endSelecting()
                     say(tr(R.string.msg_merged))
                 }
-                .onFailure { say(engineText(it.message ?: "")) }
+                .onFailure { say(tr(R.string.msg_merge_failed, engineText(it.message ?: ""))) }
             merging = false
             refreshPhotos()
         }

@@ -1075,4 +1075,6 @@
         <item quantity="one">Exposure matched on %d photo</item>
         <item quantity="other">Exposure matched on %d photos</item>
     </plurals>
+    <!-- Phase 7 -->
+    <string name="msg_merge_failed">Merge failed: %1$s</string>
 </resources>
