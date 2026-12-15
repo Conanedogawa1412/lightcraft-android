@@ -1,5 +1,9 @@
 # Phase 6 — Le meilleur des autres applis (sans IA)
 
+> Reprise (étape D) : l'échec de compilation du commit a0f3f95 venait du réseau (plugin Kotlin Compose 2.3.21
+> introuvable pendant le téléchargement), pas du code ; la relance avait réussi. La branche intègre maintenant les
+> étapes A, B et C. Tous les aperçus des outils passent par le rendu GPU de l'étape A.
+
 Version 0.6.0. Fonctions « essentielles » (E) et « utiles » (U) du tableau de la phase 0 qui
 manquaient ou étaient partielles, toutes sans modèle d'IA.
 
@@ -14,8 +18,9 @@ manquaient ou étaient partielles, toutes sans modèle d'IA.
 | Égaliser l'exposition | Galerie › sélection › « Égaliser l'exposition » | Fait : `develop.matchExposure` (la première photo choisie sert de référence ; vitesse × ISO ÷ ouverture²). |
 | Recherche de poussières | Outils › Retouche › « Poussières » | Fait : `spot.findDust`, trois sensibilités ; chaque poussière trouvée reçoit une correction (une seule étape d'annulation ; ✕ annule tout). |
 | Import de profils DCP | Profils › Importer | Déjà pris en charge par le moteur (`profile.import` accepte `.dcp`, `.cube` et les zip) ; rien à ajouter. |
-| Édition HDR (écran HDR) | — | Évalué, non fait : l'aperçu HDR demande une surface d'affichage HDR (Android 14+ `Display.isHdr`, `ColorSpace.BT2020_HLG`) et un export Ultra HDR ; trop risqué sans le téléphone pour vérifier. À reprendre après les mesures. |
-| Recherche de défauts de peau | — | Exclu : demande le détecteur de visages YuNet (modèle d'IA, voir ci-dessous). |
+| Édition HDR (écran HDR) | Outils › Réglages › « Édition HDR » | Fait (reprise, étape D) : boutons Activé / Désactivé (`develop.hdr`), curseurs Marge HDR et rendu SDR (luminosité, contraste, hautes lumières, ombres, blancs). L'export JPEG d'une photo éditée en HDR est un **Ultra HDR** (carte de gain) ; les autres photos restent en JPEG classique. L'aperçu à l'écran montre le rendu SDR (l'affichage HDR de la vue n'est pas fait). |
+| Recherche de défauts de peau | Outils › Retouche › « Imperfections » | Fait (reprise, étape D) : `spot.findBlemishes` trouve maintenant les visages avec le modèle MediaPipe embarqué à l'étape C (YuNet n'est plus nécessaire) ; trois sensibilités, une correction par imperfection. |
+| Outil Visage | Outils › Retouche › « Visage » | Repris (étape D) : visages et yeux trouvés par le modèle MediaPipe embarqué (`faces.find`) au lieu de `android.media.FaceDetector`. |
 
 ## Modèles d'IA possibles (à décider)
 
