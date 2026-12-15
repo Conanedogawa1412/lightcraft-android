@@ -17,6 +17,7 @@ pub mod hash;
 pub mod known;
 pub mod manifest;
 pub mod matching;
+pub mod mediapipe;
 pub mod net;
 pub mod onnx;
 pub mod runtime;

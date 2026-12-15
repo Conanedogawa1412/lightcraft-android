@@ -90,6 +90,24 @@ fn f32s(raw: &[u8]) -> Vec<f32> {
     raw.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect()
 }
 
+/// An IEEE half-precision value as `f32` (exact).
+pub(crate) fn f16_to_f32(h: u16) -> f32 {
+    let sign = if h & 0x8000 != 0 { -1.0f32 } else { 1.0 };
+    let exp = (h >> 10) & 0x1f;
+    let frac = f32::from(h & 0x3ff);
+    match exp {
+        0 => sign * frac * (1.0 / 16_777_216.0), // subnormal: frac · 2^-24
+        31 => {
+            if frac == 0.0 {
+                sign * f32::INFINITY
+            } else {
+                f32::NAN
+            }
+        }
+        e => sign * (1.0 + frac / 1024.0) * 2f32.powi(i32::from(e) - 15),
+    }
+}
+
 fn i64s(raw: &[u8]) -> Vec<i64> {
     raw.as_chunks::<8>().0.iter().map(|b| i64::from_le_bytes(*b)).collect()
 }
@@ -309,7 +327,22 @@ fn tensor(w: &mut Walker<Cursor<&[u8]>>, end: u64, budget: &mut usize) -> Result
             }
             Some(Data::I64(v))
         }
-        _ => return malformed("only float32 and int64 initializers are supported"),
+        // float16 weights (half the size), widened to float32 as they are read
+        10 => {
+            let v: Vec<f32> = if let Some(raw) = raw {
+                if elements.checked_mul(2) != Some(raw.len()) {
+                    return malformed("float16 weight bytes disagree with shape");
+                }
+                raw.as_chunks::<2>().0.iter().map(|b| f16_to_f32(u16::from_le_bytes(*b))).collect()
+            } else {
+                int_data.into_iter().map(|v| f16_to_f32(v as u16)).collect()
+            };
+            if v.len() != elements {
+                return malformed("a weight tensor's size disagrees with its shape");
+            }
+            Some(Data::F32(v))
+        }
+        _ => return malformed("only float32, float16 and int64 initializers are supported"),
     };
     if name.is_empty() {
         return malformed("a weight name is empty");
@@ -333,9 +366,7 @@ fn value_info(w: &mut Walker<Cursor<&[u8]>>, end: u64) -> Result<(String, Vec<us
                     .shape
                     .iter()
                     .map(|d| match d {
-                        crate::onnx::Dim::Fixed(v) => {
-                            usize::try_from(*v).map_err(|_| ProbeError::Malformed("a declared dimension exceeds this platform"))
-                        }
+                        crate::onnx::Dim::Fixed(v) => usize::try_from(*v).map_err(|_| ProbeError::Malformed("a declared dimension exceeds this platform")),
                         crate::onnx::Dim::Dynamic(_) => Ok(0),
                     })
                     .collect::<Result<_>>()?;
@@ -429,6 +460,23 @@ pub fn load(bytes: &[u8]) -> Result<Graph> {
         }
     }
     if !saw_graph || nodes.is_empty() {
+        return malformed("no graph");
+    }
+    // a weight cast to float32 (float16 weights, already widened): the weight itself under the cast's name
+    let mut folded = Vec::with_capacity(nodes.len());
+    for n in nodes {
+        let to_float = n.op == "Cast" && matches!(n.attrs.get("to"), Some(Attr::Int(1))) && n.inputs.len() == 1 && n.outputs.len() == 1;
+        match n.inputs.first().filter(|_| to_float).and_then(|i| weights.remove(i)) {
+            Some(wt) => {
+                if weights.insert(n.outputs[0].clone(), wt).is_some() {
+                    return malformed("a weight is defined twice");
+                }
+            }
+            None => folded.push(n),
+        }
+    }
+    let nodes = folded;
+    if nodes.is_empty() {
         return malformed("no graph");
     }
     inputs.retain(|(name, _)| !weights.contains_key(name));
