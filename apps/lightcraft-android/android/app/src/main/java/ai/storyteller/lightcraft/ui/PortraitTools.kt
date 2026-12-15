@@ -3,7 +3,6 @@ package ai.storyteller.lightcraft.ui
 import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.MaskInfo
 import ai.storyteller.lightcraft.core.ViewGeometry
-import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,7 +35,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -51,37 +49,27 @@ import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.roundToInt
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
 // ------------------------------------------------------------------ shared pieces
 
-/** A face the phone's own detector found (`android.media.FaceDetector`, on the device): its eyes, in the view image's pixels. */
-class FoundFace(val left: Offset, val right: Offset, val eyes: Float)
+/** A face the built-in face landmarks found (engine `faces.find`): its eyes, in the photo's coordinates (0..1, upright, uncropped). */
+class FoundFace(val right: Pair<Double, Double>, val left: Pair<Double, Double>)
 
-/** Faces in [ed]'s view image, found off the main thread (none when there is no image yet). */
-suspend fun findFaces(ed: EditorState): List<FoundFace> = withContext(Dispatchers.Default) {
-    val img = ed.image ?: return@withContext emptyList()
-    val src = img.asAndroidBitmap()
-    // the detector wants RGB 565 and an even width
-    val w = src.width - src.width % 2
-    if (w < 2 || src.height < 2) return@withContext emptyList()
-    val bmp = Bitmap.createBitmap(src, 0, 0, w, src.height).copy(Bitmap.Config.RGB_565, false)
-    val found = arrayOfNulls<android.media.FaceDetector.Face>(MAX_FACES)
-    val n = runCatching { android.media.FaceDetector(w, bmp.height, MAX_FACES).findFaces(bmp, found) }.getOrDefault(0)
-    val mid = android.graphics.PointF()
-    (0 until n).mapNotNull { i ->
-        val f = found[i]?.takeIf { it.confidence() >= 0.3f } ?: return@mapNotNull null
-        f.getMidPoint(mid)
-        val d = f.eyesDistance()
-        FoundFace(Offset(mid.x - d / 2, mid.y), Offset(mid.x + d / 2, mid.y), d)
+/** The active photo's faces, found by the engine off the main thread (none on failure). */
+suspend fun findFaces(vm: AppViewModel): List<FoundFace> {
+    val json = vm.engineRead { JSONObject(execute("faces.find", "{}")) } ?: return emptyList()
+    val faces = json.optJSONArray("faces") ?: return emptyList()
+    return (0 until faces.length()).mapNotNull { i ->
+        val eyes = faces.optJSONObject(i)?.optJSONArray("eyes") ?: return@mapNotNull null
+        val at = { k: Int -> eyes.optJSONArray(k)?.let { it.optDouble(0) to it.optDouble(1) } }
+        val r = at(0) ?: return@mapNotNull null
+        val l = at(1) ?: return@mapNotNull null
+        FoundFace(r, l)
     }
 }
-
-private const val MAX_FACES = 4
 
 /** View image pixels ↔ the photo's coordinates (0..1, turned as it is), and sizes as fractions of its long edge. */
 class ImageMap(private val g: ViewGeometry, imageW: Int, imageH: Int) {
@@ -617,14 +605,17 @@ object FaceTool : CustomTool {
         val g = ed.geometry ?: vm.engineRead { viewGeometry(ed.photoId) } ?: return
         val img = ed.image ?: return
         st.detecting = true
-        val faces = findFaces(ed)
+        val faces = findFaces(vm)
         st.detecting = false
         if (faces.isEmpty()) {
             vm.tell(tr(R.string.no_face_tap))
             return
         }
         val map = ImageMap(g, img.width, img.height)
-        faces.forEach { f -> addFace(vm, ed, map, (f.left + f.right) / 2f, f.eyes) }
+        faces.forEach { f ->
+            val (a, b) = map.image(f.right.first, f.right.second) to map.image(f.left.first, f.left.second)
+            addFace(vm, ed, map, (a + b) / 2f, (b - a).getDistance())
+        }
     }
 
     /** Masks for a face whose eyes' middle is [mid] and eyes [d] apart (view image pixels). */
