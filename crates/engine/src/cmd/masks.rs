@@ -1129,6 +1129,7 @@ pub fn specs() -> Vec<CommandSpec> {
                     darken: f64_or(p, "darken", d.darken).clamp(0.0, 100.0),
                     pet: bool_or(p, "pet", false),
                     catchlight: None,
+                    pupil: None,
                 };
                 let id = s.active().ok_or_else(|| bad(c, "no active photo"))?;
                 if s.develop_of(id).is_some_and(|d| d.red_eye.len() >= MAX_RED_EYES) {

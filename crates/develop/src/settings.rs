@@ -1298,11 +1298,20 @@ pub struct RedEye {
     /// Pet eye catchlight: offset of its centre from the pupil centre, in pupil radii.
     #[serde(default)]
     pub catchlight: Option<Point>,
+    /// The red pupil found on the photo (by the face landmarks or round the point touched): its outline as
+    /// [`RED_EYE_CONTOUR`] distances from `center` (fractions of the long edge, evenly round, the first to the
+    /// right, turning clockwise on screen). Only this mask is kept, never the face's points. `None`: the pupil is
+    /// found inside the ellipse as the photo renders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pupil: Option<[f32; RED_EYE_CONTOUR]>,
 }
+
+/// Points of a red pupil's outline ([`RedEye::pupil`]).
+pub const RED_EYE_CONTOUR: usize = 24;
 
 impl Default for RedEye {
     fn default() -> Self {
-        Self { center: Point::new(0.5, 0.5), rx: 0.02, ry: 0.015, pupil_size: 50.0, darken: 50.0, pet: false, catchlight: None }
+        Self { center: Point::new(0.5, 0.5), rx: 0.02, ry: 0.015, pupil_size: 50.0, darken: 50.0, pet: false, catchlight: None, pupil: None }
     }
 }
 

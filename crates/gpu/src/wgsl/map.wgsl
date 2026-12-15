@@ -216,8 +216,27 @@ fn subsample(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroup
     dst[i] = a[i * pu(1u)];
 }
 
+// `redeye::outlined_pupil`: a pupil found on the photo, its outline's radii at P[o..o + CONTOUR].
+fn outlined_pupil(c: vec3<f32>, dx: f32, dy: f32, o: u32, darken: f32) -> vec3<f32> {
+    let n = f32(CONTOUR);
+    let d = sqrt(dx * dx + dy * dy);
+    let t = fract(atan2(dy, dx) / 6.2831855 + 1.0) * n;
+    let i = min(u32(floor(t)), CONTOUR - 1u);
+    let f = t - f32(i);
+    let rc = pf(o + i) * (1.0 - f) + pf(o + (i + 1u) % CONTOUR) * f;
+    let m = 1.0 - sstep(rc - 0.75, rc + 0.75, d);
+    if (m <= 0.0) {
+        return c;
+    }
+    let level = 0.5 * (c.y + c.z);
+    let fixed = vec3<f32>(min(c.x, level), level, level);
+    let white = sstep(0.55, 0.8, min(c.y, c.z) / max(max(c.x, max(c.y, c.z)), 1e-6));
+    let k = 1.0 - 0.85 * clamp(darken, 0.0, 1.0) * (1.0 - white);
+    return c + (fixed * k - c) * m;
+}
+
 // `redeye::eye_pixel` (a: image). P[1] = width, P[2] = eye count, then EYE_WORDS per eye:
-// cx, cy, r, darken, pet, has catchlight, catchlight x, y, r (output pixels).
+// cx, cy, r, darken, pet, has catchlight, catchlight x, y, r (output pixels), has outline, outline radii.
 @compute @workgroup_size(256)
 fn redeye_k(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups) nw: vec3<u32>) {
     let i = lin_index(g, nw);
@@ -230,6 +249,10 @@ fn redeye_k(@builtin(global_invocation_id) g: vec3<u32>, @builtin(num_workgroups
     var c = rgb_a(i);
     for (var e = 0u; e < pu(2u); e++) {
         let o = 3u + e * EYE_WORDS;
+        if (pf(o + 9u) != 0.0) {
+            c = outlined_pupil(c, x - pf(o), y - pf(o + 1u), o + 10u, pf(o + 3u));
+            continue;
+        }
         let ex = x - pf(o);
         let ey = y - pf(o + 1u);
         let d = sqrt(ex * ex + ey * ey) / pf(o + 2u);

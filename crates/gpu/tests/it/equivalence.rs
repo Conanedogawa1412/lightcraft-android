@@ -1074,7 +1074,7 @@ fn red_eye_matches() {
     // A face-like patch with a red pupil (left) and a glowing pet pupil (right).
     let src = Arc::new(Rgb32f::from_fn(800, 400, |x, y| {
         let d = |cx: f32, cy: f32| ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-        if d(250.0, 200.0) < 20.0 {
+        if d(250.0, 200.0) < 20.0 || d(400.0, 330.0) < 14.0 {
             [0.55, 0.05, 0.04]
         } else if d(560.0, 190.0) < 24.0 {
             [0.5, 0.7, 0.3]
@@ -1096,6 +1096,14 @@ fn red_eye_matches() {
             catchlight: Some(Point::new(-0.35, -0.35)),
             ..Default::default()
         },
+        // found by the face landmarks: an outlined pupil (a little oval)
+        lightcraft_develop::RedEye {
+            center: Point::new(0.5, 0.825),
+            rx: 0.03,
+            ry: 0.03,
+            pupil: Some(std::array::from_fn(|k| if k % 12 < 6 { 0.0175 } else { 0.0165 })),
+            ..Default::default()
+        },
     ];
     let s = DevelopSettings { red_eye: eyes.clone(), ..Default::default() };
     check("red + pet eye", &src, &info, &s, &RenderRequest::fit(800, 800));
@@ -1103,6 +1111,8 @@ fn red_eye_matches() {
     let (red, pet) = (g.data[200 * 800 + 250], g.data[190 * 800 + 560]);
     assert!(red[0] < 80 && red[0].abs_diff(red[1]) < 10, "red pupil fixed on the GPU: {red:?}");
     assert!(pet[1] < 80 && pet[0].abs_diff(pet[1]) < 5, "pet pupil darkened on the GPU: {pet:?}");
+    let outlined = g.data[330 * 800 + 400];
+    assert!(outlined[0] < 80 && outlined[0].abs_diff(outlined[1]) < 12, "outlined pupil fixed on the GPU: {outlined:?}");
     check("red + pet eye (small)", &src, &info, &s, &RenderRequest::fit(300, 300));
     // with a spot the scene-linear stage runs on the CPU (eyes included)
     let s = DevelopSettings {
