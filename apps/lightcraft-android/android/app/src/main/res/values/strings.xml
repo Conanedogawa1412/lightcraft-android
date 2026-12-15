@@ -1096,4 +1096,6 @@
         <item quantity="one">%d blemish healed</item>
         <item quantity="other">%d blemishes healed</item>
     </plurals>
+    <!-- Tools: HDR editing (highlights above white, Ultra HDR export) -->
+    <string name="tool_hdr_edit">HDR edit</string>
 </resources>

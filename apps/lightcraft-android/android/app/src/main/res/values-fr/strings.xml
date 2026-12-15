@@ -1116,4 +1116,6 @@
         <item quantity="many">%d imperfections corrigées</item>
         <item quantity="other">%d imperfections corrigées</item>
     </plurals>
+    <!-- Tools: HDR editing (highlights above white, Ultra HDR export) -->
+    <string name="tool_hdr_edit">Édition HDR</string>
 </resources>

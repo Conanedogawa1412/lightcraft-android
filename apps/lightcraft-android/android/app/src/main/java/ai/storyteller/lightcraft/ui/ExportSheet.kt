@@ -216,6 +216,8 @@ data class ExportChoice(
             .put("colorSpace", colorSpace)
         if (rendered && longEdge > 0) o.put("longEdge", longEdge)
         if (format == "tiff") o.put("bitDepth", bitDepth).put("tiffCompression", tiffCompression)
+        // Ultra HDR (gain map) for a photo edited in HDR; the engine writes a plain JPEG otherwise
+        if (format == "jpeg") o.put("hdr", true)
         if (rendered && watermark && wm.usable) o.put("watermark", wm.json())
         if (rendered && border) {
             val rgb = org.json.JSONArray(listOf((borderColor shr 16) and 0xFF, (borderColor shr 8) and 0xFF, borderColor and 0xFF))

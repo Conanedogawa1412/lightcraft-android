@@ -117,6 +117,11 @@ val editTools: List<EditTool> = listOf(
     EditTool("details", R.string.details, LcIcon.SectionDetail, ToolCategory.ADJUST, params = p("detail.sharpenAmount", "detail.sharpenRadius", "detail.sharpenDetail", "detail.nrLuminance", "detail.nrColor")),
     EditTool("develop", R.string.develop, LcIcon.Camera, ToolCategory.ADJUST, ToolKind.DEVELOP, rawOnly = true),
     EditTool("profiles", R.string.profiles, MdIcon.AutoAwesomeMotion, ToolCategory.ADJUST, ToolKind.PROFILES, group = "profile"),
+    // HDR editing: highlights above white for HDR screens (exported as Ultra HDR JPEG); the sliders set the SDR rendition
+    EditTool("hdr", R.string.tool_hdr_edit, MdIcon.HdrStrong, ToolCategory.ADJUST, params = p("hdr.maxEv", "hdr.sdrBrightness", "hdr.sdrContrast", "hdr.sdrHighlights", "hdr.sdrShadows", "hdr.sdrWhites"), custom = VariantsTool(emptyList(), listOf(
+        ChipAction(R.string.on, "develop.hdr", "{\"enabled\":true}"),
+        ChipAction(R.string.off, "develop.hdr", "{\"enabled\":false}"),
+    ))),
     EditTool("optics", R.string.optics, LcIcon.SectionOptics, ToolCategory.ADJUST, ToolKind.OPTICS, group = "optics"),
     EditTool("crop", R.string.tool_crop, MdIcon.CropRotate, ToolCategory.ADJUST, ToolKind.CROP, group = "crop"),
     EditTool("perspective", R.string.tool_perspective, LcIcon.AngleGrid, ToolCategory.ADJUST, params = listOf(ToolParam("geometry.vertical"), ToolParam("geometry.horizontal"), ToolParam("geometry.rotate"), ToolParam("geometry.aspect"), ToolParam("geometry.scale"))),
