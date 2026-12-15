@@ -1,0 +1,3 @@
+* LightCraft 1.0: RAW develop, instant rendering, new tool bar and gestures, retouch and portrait tools
+* Effects and creative tools, HDR merge, panorama, clipping warnings, before/after side by side
+* English and French
