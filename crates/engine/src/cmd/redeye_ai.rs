@@ -223,8 +223,68 @@ fn at(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"kind": kind, "index": index, "ms": ms(t0), "chip": ai_chip()}))
 }
 
+/// The faces of an 8-bit RGB picture by the built-in networks, as the blemish search takes them: box and the five
+/// points a YuNet detector gives (fractions of the picture). Nothing is kept once the caller is done.
+pub(crate) fn blemish_faces(rgb: &[u8], w: usize, h: usize) -> std::result::Result<Vec<lightcraft_pipeline::blemish::FaceBox>, String> {
+    let m = landmarker()?;
+    let img = Rgb { data: rgb, width: w, height: h };
+    let (fw, fh) = (w.max(1) as f64, h.max(1) as f64);
+    let mut out = Vec::new();
+    for f in m.faces(&img)? {
+        let Some(p) = m.mesh(&img, &f)? else { continue };
+        let (mut x0, mut y0, mut x1, mut y1) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
+        for &(x, y) in &p {
+            (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+        }
+        let at = |i: usize| (f64::from(p[i].0) / fw, f64::from(p[i].1) / fh);
+        out.push(lightcraft_pipeline::blemish::FaceBox {
+            x0: f64::from(x0) / fw,
+            y0: f64::from(y0) / fh,
+            x1: f64::from(x1) / fw,
+            y1: f64::from(y1) / fh,
+            landmarks: [at(468), at(473), at(1), at(61), at(291)],
+        });
+    }
+    Ok(out)
+}
+
+/// `faces.find`: the faces of the active photo (upright, uncropped): each one's box and eyes' centres, for the
+/// face tool to place its masks. Returned to the caller only.
+fn find_faces(s: &mut Session, _: &Value) -> Result<Value> {
+    const C: &str = "faces.find";
+    let id = s.active().ok_or_else(|| bad(C, "no active photo"))?;
+    let m = landmarker().map_err(|e| bad(C, e))?;
+    let t0 = Instant::now();
+    let pic = picture(s, id).map_err(|e| bad(C, e))?;
+    let (rgb, w, h) = (&pic.0, pic.1, pic.2);
+    let img = Rgb { data: rgb, width: w, height: h };
+    let (fw, fh) = (w.max(1) as f64, h.max(1) as f64);
+    let mut faces = Vec::new();
+    for f in m.faces(&img).map_err(|e| bad(C, e))? {
+        let eyes = match m.eyes(&img, &f).map_err(|e| bad(C, e))? {
+            Some(fe) => fe.eyes.map(|e| e.iris),
+            None => f.eyes,
+        };
+        let n = |(x, y): (f32, f32)| json!([f64::from(x) / fw, f64::from(y) / fh]);
+        faces.push(json!({
+            "box": [f64::from(f.cx - f.w / 2.0) / fw, f64::from(f.cy - f.h / 2.0) / fh, f64::from(f.cx + f.w / 2.0) / fw, f64::from(f.cy + f.h / 2.0) / fh],
+            "eyes": [n(eyes[0]), n(eyes[1])],
+        }));
+    }
+    Ok(json!({"faces": faces, "ms": ms(t0), "chip": ai_chip()}))
+}
+
 pub fn specs() -> Vec<CommandSpec> {
     vec![
+        cmd!(
+            query "faces.find",
+            "Find Faces",
+            [],
+            None,
+            "{} — the faces of the active photo by the built-in face landmarks, upright and uncropped (0..1): {faces: [{box: [x0, y0, x1, y1], eyes: [[x, y] (the subject's right eye), [x, y]]}], ms, chip}; nothing is kept",
+            has_active,
+            find_faces
+        ),
         cmd!(
             "redeye.auto",
             "Fix All Red Eyes",

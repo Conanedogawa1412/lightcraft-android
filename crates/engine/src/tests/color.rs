@@ -95,6 +95,11 @@ fn ai_red_eye_commands_leave_a_faceless_photo_alone() {
     assert!(matches!(r["kind"].as_str(), Some("none" | "noRed")), "{r}");
     assert!(active_dev(&s).red_eye.is_empty());
     assert!(s.execute("redeye.at", &json!({})).is_err());
+    // the face tool's and the blemish search's faces come from the same built-in networks
+    let r = s.execute("faces.find", &json!({})).unwrap();
+    assert_eq!(r["faces"].as_array().map(Vec::len), Some(0), "{r}");
+    let r = s.execute("spot.findBlemishes", &json!({})).unwrap();
+    assert_eq!((r["faces"].as_u64(), r["added"].as_u64()), (Some(0), Some(0)), "{r}");
 }
 
 #[test]

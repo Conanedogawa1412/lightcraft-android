@@ -176,6 +176,19 @@ impl FaceLandmarker {
     /// The eyes of `face`: the landmark network on the face turned upright (its eyes level), then once more on the
     /// region its own points give, as MediaPipe tracks a face. `None`: no face there after all.
     pub fn eyes(&self, img: &Rgb, face: &FaceBox) -> Result<Option<FaceEyes>, String> {
+        let Some(p) = self.mesh(img, face)? else { return Ok(None) };
+        let eye = |iris: usize, lids: &[usize; 16]| {
+            let c = p[iris];
+            let r = (1..5).map(|k| ((p[iris + k].0 - c.0).powi(2) + (p[iris + k].1 - c.1).powi(2)).sqrt()).sum::<f32>() / 4.0;
+            Eye { iris: c, iris_r: r, lids: lids.map(|i| p[i]) }
+        };
+        Ok(Some(FaceEyes { face: *face, eyes: [eye(RIGHT_IRIS, &RIGHT_LIDS), eye(LEFT_IRIS, &LEFT_LIDS)] }))
+    }
+
+    /// The face's 478 points (picture pixels, MediaPipe's numbering: 1 the nose tip, 61 and 291 the mouth's
+    /// corners, 468 and 473 the irises' centres), found as [`FaceLandmarker::eyes`] finds them. `None`: no face
+    /// there after all.
+    pub fn mesh(&self, img: &Rgb, face: &FaceBox) -> Result<Option<Vec<(f32, f32)>>, String> {
         check(img)?;
         let [(rx, ry), (lx, ly)] = face.eyes;
         let mut roi = (face.cx, face.cy, face.w.max(face.h) * 1.5, (ly - ry).atan2(lx - rx));
@@ -195,13 +208,7 @@ impl FaceLandmarker {
             roi = (c * mu - s * mv, s * mu + c * mv, (x1 - x0).max(y1 - y0) * 1.5, rot);
             points = Some(p);
         }
-        let Some(p) = points else { return Ok(None) };
-        let eye = |iris: usize, lids: &[usize; 16]| {
-            let c = p[iris];
-            let r = (1..5).map(|k| ((p[iris + k].0 - c.0).powi(2) + (p[iris + k].1 - c.1).powi(2)).sqrt()).sum::<f32>() / 4.0;
-            Eye { iris: c, iris_r: r, lids: lids.map(|i| p[i]) }
-        };
-        Ok(Some(FaceEyes { face: *face, eyes: [eye(RIGHT_IRIS, &RIGHT_LIDS), eye(LEFT_IRIS, &LEFT_LIDS)] }))
+        Ok(points)
     }
 
     /// The 478 points (picture pixels) in the square `(cx, cy, side)` turned by `rot`, or `None` when the

@@ -1,5 +1,6 @@
 //! Red eye on real photos, through the app's own session: each JPEG of a folder is imported, `redeye.auto` corrects
-//! it, and the photo is exported before and after (full size) with the detection's timings.
+//! it, and the photo is exported before and after (full size) with the detection's timings; then the face tool's
+//! faces (`faces.find`) and the blemish search (`spot.findBlemishes`) are printed.
 //!
 //! `cargo run --release -p lightcraft-android --example redeye_eval -- <in folder> <out folder>`
 
@@ -31,6 +32,10 @@ fn main() {
         let after = s.export(id, r#"{"format": "jpeg", "quality": 92}"#.into()).unwrap();
         std::fs::write(output.join(format!("{name}_after.jpg")), &after.bytes).unwrap();
         println!("{name}: {r}  (first call {first})");
+        // the face tool's faces and the blemish search, on the same photo
+        let faces = s.execute("faces.find".into(), "{}".into()).unwrap();
+        let blemishes = s.execute("spot.findBlemishes".into(), r#"{"add": false}"#.into()).unwrap();
+        println!("{name}: faces {faces}\n{name}: blemishes {blemishes}");
     }
     let _ = std::fs::remove_dir_all(&lib);
 }

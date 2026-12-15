@@ -929,28 +929,32 @@ pub fn specs() -> Vec<CommandSpec> {
             "Find Blemishes",
             [],
             None,
-            "{sensitivity?: 0..100 (50), add?: bool (true), maxPerFace?: 1..20 (6)} — find small blemishes (darker or redder round spots on skin) on the faces of the active photo and add a heal spot on each (one undo step); needs the YuNet face detector (`faces.models.download {id: \"yunet-2023mar\"}`). Faces narrower than 160 px at 1600 px, and faces with more than 12 candidates (stubble, freckles, pores), get none → {faces, spots: [{x, y, size, face}], added}",
+            "{sensitivity?: 0..100 (50), add?: bool (true), maxPerFace?: 1..20 (6)} — find small blemishes (darker or redder round spots on skin) on the faces of the active photo and add a heal spot on each (one undo step); faces by the YuNet detector when installed (`faces.models.download {id: \"yunet-2023mar\"}`), else by the built-in face landmarks. Faces narrower than 160 px at 1600 px, and faces with more than 12 candidates (stubble, freckles, pores), get none → {faces, spots: [{x, y, size, face}], added}",
             has_active,
             |s, p| {
                 let c = "spot.findBlemishes";
                 let id = s.active().ok_or_else(|| bad(c, "no active photo"))?;
-                let detector = super::face_detect::detector(s).map_err(|e| e.into_error(c))?;
+                // YuNet when installed (the desktop app downloads it), else the built-in face landmarks
+                let detector = super::face_detect::detector(s).ok();
                 // the uncropped photo, so positions are the spots' own coordinates
                 let job = s.render_job(id, 1600, 1600, false, false).ok_or_else(|| bad(c, "no photo"))?;
                 let img = job.run().rendered.map_err(|e| bad(c, e))?.image;
                 let rgb: Vec<u8> = img.data.iter().flat_map(|px| [px[0], px[1], px[2]]).collect();
-                let faces =
-                    detector.detect(&rgb, img.width, img.height, &lightcraft_faces::yunet::Options::default()).map_err(|e| bad(c, e.to_string()))?;
-                let boxes: Vec<lightcraft_pipeline::blemish::FaceBox> = faces
-                    .iter()
-                    .map(|f| lightcraft_pipeline::blemish::FaceBox {
-                        x0: f64::from(f.x0),
-                        y0: f64::from(f.y0),
-                        x1: f64::from(f.x1),
-                        y1: f64::from(f.y1),
-                        landmarks: f.landmarks.map(|(x, y)| (f64::from(x), f64::from(y))),
-                    })
-                    .collect();
+                let boxes: Vec<lightcraft_pipeline::blemish::FaceBox> = match detector {
+                    Some(detector) => detector
+                        .detect(&rgb, img.width, img.height, &lightcraft_faces::yunet::Options::default())
+                        .map_err(|e| bad(c, e.to_string()))?
+                        .iter()
+                        .map(|f| lightcraft_pipeline::blemish::FaceBox {
+                            x0: f64::from(f.x0),
+                            y0: f64::from(f.y0),
+                            x1: f64::from(f.x1),
+                            y1: f64::from(f.y1),
+                            landmarks: f.landmarks.map(|(x, y)| (f64::from(x), f64::from(y))),
+                        })
+                        .collect(),
+                    None => super::redeye_ai::blemish_faces(&rgb, img.width, img.height).map_err(|e| bad(c, e))?,
+                };
                 let max_per_face = (f64_or(p, "maxPerFace", 6.0) as usize).clamp(1, 20);
                 let mut found = lightcraft_pipeline::blemish::detect(&img, &boxes, f64_or(p, "sensitivity", 50.0) as f32);
                 let mut per_face = std::collections::BTreeMap::new();
