@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- The Device tab: the phone's own photos (from Android 14, only the ones the person picks, if they choose) -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -67,5 +68,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- No component from a library: the exported receiver AndroidX's profile installer adds (it waits for
+             commands from adb or a store) is left out; the profile is still installed at the first start -->
+        <receiver
+            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+            tools:node="remove" />
     </application>
 </manifest>
