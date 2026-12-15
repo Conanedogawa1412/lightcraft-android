@@ -1077,4 +1077,11 @@
     </plurals>
     <!-- Phase 7 -->
     <string name="msg_merge_failed">Merge failed: %1$s</string>
+    <!-- Render timings: the GPU view -->
+    <string name="stats_steps">%1$s %2$s×%3$s · engine %4$s · upload %5$s · draw %6$s ms</string>
+    <string name="stats_direct">GPU to screen, no copy</string>
+    <string name="stats_uploaded">CPU pixels, one upload</string>
+    <string name="stats_chip_render">Render: %1$s</string>
+    <string name="stats_chip_display">Display: %1$s</string>
+    <string name="stats_chip_ai">AI: %1$s</string>
 </resources>

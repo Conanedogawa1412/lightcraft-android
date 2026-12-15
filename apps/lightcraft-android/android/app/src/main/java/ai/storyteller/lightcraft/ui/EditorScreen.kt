@@ -3,6 +3,9 @@ package ai.storyteller.lightcraft.ui
 import ai.storyteller.lightcraft.R
 import ai.storyteller.lightcraft.core.ImageSize
 import ai.storyteller.lightcraft.core.PhotoFlag
+import ai.storyteller.lightcraft.core.ViewTransform
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.toArgb
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1319,6 +1322,12 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
             panAnim.animateTo(Offset.Zero, tween(250, easing = AccelerateDecelerate))
         }
     }
+    // where the photo sits, for the GPU to draw it there (read in a snapshot flow: no recomposition)
+    val background = Lc.canvas.toArgb().toUInt()
+    LaunchedEffect(ed.photoId, background) {
+        snapshotFlow { ViewTransform(zoomAnim.value, panAnim.value.x, panAnim.value.y, swipeAnim.value, -1f, background) }
+            .collect { vm.setViewTransform(it) }
+    }
     // once a zoom or a move settles, the part on screen is rendered sharp
     LaunchedEffect(ed.photoId, zoom, offset) {
         delay(250)
@@ -1502,18 +1511,23 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
             // Crop draws the photo itself: turned and moved under its level frame
             CropStage(vm, ed, cropFrame, image, Modifier.fillMaxSize())
         } else if (image != null) {
-            Image(
-                image,
-                contentDescription = ed.info.fileName,
-                contentScale = ContentScale.Fit,
-                filterQuality = FilterQuality.High,
-                modifier = Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = zoom
-                    scaleY = zoom
-                    translationX = offset.x + swipe
-                    translationY = offset.y
-                },
-            )
+            // the GPU draws the photo itself into its window (zoom, move and swipe included); Compose's
+            // image only until it has, or when there is no GPU
+            GpuView(vm, visible = ed.onSurface, modifier = Modifier.fillMaxSize())
+            if (!ed.onSurface) {
+                Image(
+                    image,
+                    contentDescription = ed.info.fileName,
+                    contentScale = ContentScale.Fit,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = zoom
+                        scaleY = zoom
+                        translationX = offset.x + swipe
+                        translationY = offset.y
+                    },
+                )
+            }
             // zoomed in, the part on screen rendered sharp, over the photo it was cut from
             val detail = ed.detail?.takeIf { it.base === image && zoom > 1f }
             if (detail != null) {
@@ -1933,11 +1947,25 @@ private fun RenderStatsView(vm: AppViewModel, ed: EditorState, modifier: Modifie
     val st = vm.renderStats
     val lines = buildList {
         if (st != null) {
-            add(tr(R.string.stats_line, tr(if (st.draft) R.string.stats_draft else R.string.stats_full), "${st.width}", "${st.height}", "%.1f".format(st.engineMs), "%.1f".format(st.bitmapMs)))
+            val kind = tr(if (st.draft) R.string.stats_draft else R.string.stats_full)
+            if (st.presentMs != null) {
+                // drawn by the GPU into the view: the engine, the upload (CPU pixels only), the drawing
+                add(tr(R.string.stats_steps, kind, "${st.width}", "${st.height}", "%.1f".format(st.engineMs), "%.1f".format(st.uploadMs ?: 0f), "%.1f".format(st.presentMs)))
+                add(tr(if (st.direct) R.string.stats_direct else R.string.stats_uploaded))
+            } else {
+                add(tr(R.string.stats_line, kind, "${st.width}", "${st.height}", "%.1f".format(st.engineMs), "%.1f".format(st.bitmapMs)))
+            }
             add(tr(R.string.stats_fps, "${st.fps}", "${st.draftBudget / 1000}"))
         }
         ed.openMs?.let { add(tr(R.string.stats_open, "$it")) }
-        vm.renderBackend?.let { add(it) }
+        val chips = vm.chipUse
+        if (chips != null) {
+            add(tr(R.string.stats_chip_render, chips.render))
+            add(tr(R.string.stats_chip_display, chips.display))
+            add(tr(R.string.stats_chip_ai, chips.ai))
+        } else {
+            vm.renderBackend?.let { add(it) }
+        }
     }
     if (lines.isEmpty()) return
     Column(modifier.background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {

@@ -23,6 +23,14 @@ import ai.storyteller.lightcraft.core.ProfileEntry
 import ai.storyteller.lightcraft.core.SpotInfo
 import ai.storyteller.lightcraft.core.ToneCurveInfo
 import ai.storyteller.lightcraft.core.ViewGeometry
+import ai.storyteller.lightcraft.core.ViewTransform
+import ai.storyteller.lightcraft.core.ChipUse
+import ai.storyteller.lightcraft.core.PresentedView
+import ai.storyteller.lightcraft.engine.NativeSurface
+import android.view.Choreographer
+import android.view.Surface
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import ai.storyteller.lightcraft.core.engineVersion
 import ai.storyteller.lightcraft.core.whiteBalanceModes
 import ai.storyteller.lightcraft.engine.DeviceAccess
@@ -76,6 +84,14 @@ private const val DRAFT_PIXELS_MAX = 700_000f
  */
 private const val DRAFT_TARGET_MS = 12f
 
+/**
+ * Drawn by the GPU straight into the view (no bitmap), a draft may be as sharp as the view itself:
+ * the budget grows up to the view's whole size while the render stays under [DRAFT_TARGET_GPU_MS]
+ * (a frame at 120 Hz is 8.3 ms).
+ */
+private const val DRAFT_PIXELS_MAX_GPU = 4_000_000f
+private const val DRAFT_TARGET_GPU_MS = 7f
+
 /** One render's timings, as the editor's render timings show them (Preferences › Show render timings). */
 class RenderStats(
     val draft: Boolean,
@@ -89,6 +105,11 @@ class RenderStats(
     val fps: Int,
     /** The draft budget now (pixels). */
     val draftBudget: Int,
+    /** Drawn by the GPU into the view: the upload of CPU pixels (0 when the render stayed on the GPU) and the drawing (ms); null: a bitmap. */
+    val uploadMs: Float? = null,
+    val presentMs: Float? = null,
+    /** The render stayed on the GPU from start to screen. */
+    val direct: Boolean = false,
 )
 
 /** A snackbar message, with an optional action. */
@@ -314,6 +335,9 @@ class EditorState(val photoId: ULong, info: PhotoInfo, val device: DeviceOrigin?
     var lastPreset by mutableStateOf<PresetInfo?>(null)
     var presetAmount by mutableFloatStateOf(100f)
     var image by mutableStateOf<ImageBitmap?>(null)
+
+    /** The GPU has drawn this photo into the view ([GpuView]): Compose's image of it is not drawn. */
+    var onSurface by mutableStateOf(false)
 
     /**
      * Zoomed in, the part of the photo on screen rendered sharp, drawn over [image] (the reference's
@@ -721,31 +745,166 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 gpu.optBoolean("available") && gpu.optBoolean("enabled", true) && fallback == null -> tr(R.string.stats_gpu, text("adapter") ?: "Vulkan")
                 else -> tr(R.string.stats_cpu, fallback ?: text("reason") ?: tr(R.string.about_no_gpu))
             }
+            chipUse = withContext(Dispatchers.IO) { runCatching { e.session.chipUse() }.getOrNull() }
         }
     }
 
+    /** Which chip renders, draws the view and runs the AI (Preferences › render timings). */
+    var chipUse by mutableStateOf<ChipUse?>(null)
+        private set
+
+    // ---- The GPU view: the engine's GPU draws the photo straight into [GpuView]'s window ----
+
+    /** Views are drawn into the GPU's surface (false: into bitmaps Compose draws). Main thread. */
+    private var surfaceReady = false
+
+    /** Counts attaches and detaches, so an attach that finishes after its surface went away lets it go. */
+    private var surfaceGen = 0
+
+    /** The last draft was drawn on the GPU from start to screen (its budget may then grow to the view's size). */
+    private var draftOnGpu = false
+
+    /** The last request rendered (a request may come round again after a frame's wait). */
+    private var lastRenderedSeq = -1L
+
+    /** Where the photo sits in the view (zoom, move, swipe, comparison line): the latest wins, drawn once per frame. */
+    private val viewTransforms = MutableStateFlow<ViewTransform?>(null)
+
+    /** [GpuView]'s surface is there ([surface]'s window, [width] × [height] px): draw into it from now on. */
+    fun attachViewSurface(surface: Surface, width: Int, height: Int) {
+        val e = engine ?: return
+        val handle = runCatching { NativeSurface.attach(surface) }.getOrDefault(0L)
+        if (handle == 0L) return
+        val gen = ++surfaceGen
+        viewModelScope.launch {
+            // (the device may still be starting: views go on as bitmaps meanwhile)
+            val attached = withContext(Dispatchers.IO) { runCatching { e.session.attachViewSurface(handle, width.toUInt(), height.toUInt()) } }
+            if (gen != surfaceGen) {
+                // gone while it was being attached
+                withContext(Dispatchers.IO) { runCatching { e.session.detachViewSurface() } }
+                return@launch
+            }
+            attached
+                .onSuccess {
+                    surfaceReady = true
+                    viewTransforms.value?.let { t -> withContext(e.viewRenders) { runCatching { e.session.setViewTransform(t) } } }
+                    requestView()
+                    editor?.let { if (it.compare) refreshBefore(it) }
+                }
+                .onFailure { android.util.Log.w("LightCraft", "view: drawn as bitmaps (${it.message})") }
+            if (showRenderStats) refreshBackend()
+        }
+    }
+
+    fun resizeViewSurface(width: Int, height: Int) {
+        val e = engine ?: return
+        viewModelScope.launch(Dispatchers.IO) { runCatching { e.session.resizeViewSurface(width.toUInt(), height.toUInt()) } }
+    }
+
+    /** [GpuView]'s surface is going: returns once nothing draws into it (the photo goes back to a bitmap). */
+    fun detachViewSurface() {
+        surfaceGen++
+        surfaceReady = false
+        editor?.onSurface = false
+        val e = engine ?: return
+        runCatching { e.session.detachViewSurface() }
+    }
+
+    /** Where the photo sits in the view (from [PhotoView], as the finger moves). */
+    fun setViewTransform(t: ViewTransform) {
+        viewTransforms.value = t
+    }
+
+    /** The screen's next frame (Choreographer): a render or a redraw starts then, with the latest values. */
+    private suspend fun awaitVsync(): Long = withContext(Dispatchers.Main.immediate) {
+        val choreographer = Choreographer.getInstance()
+        suspendCancellableCoroutine { c ->
+            val callback = Choreographer.FrameCallback { c.resume(it) }
+            choreographer.postFrameCallback(callback)
+            c.invokeOnCancellation { choreographer.removeFrameCallback(callback) }
+        }
+    }
+
+    /** Zoom, move, swipe: the pictures already on the GPU drawn again, once per frame, never rendered. */
+    private suspend fun redrawViews(e: Engine) {
+        viewTransforms.filterNotNull().collect {
+            if (surfaceReady) awaitVsync()
+            val t = viewTransforms.value ?: return@collect
+            val ready = surfaceReady
+            withContext(e.viewRenders) {
+                runCatching {
+                    e.session.setViewTransform(t)
+                    if (ready) e.session.redrawView()
+                }
+            }
+        }
+    }
+
+    /**
+     * [req] rendered by the GPU and drawn straight into the view (no pixels back to the CPU during a
+     * drag). False: no surface (the bitmap path renders it).
+     */
+    private suspend fun presentView(e: Engine, ed: EditorState, req: ViewRequest): Boolean {
+        ed.rendering = true
+        val shown = withContext(e.viewRenders) {
+            runCatching { e.session.presentView(req.photo, req.width.toUInt(), req.height.toUInt(), req.draft, req.before, req.mask) }
+        }
+        val pv = shown.getOrNull()
+        if (pv == null) {
+            // (no surface, or it failed there: the bitmap path tries)
+            ed.rendering = false
+            return false
+        }
+        if (editor !== ed) return true
+        ed.onSurface = true
+        ed.histogram = pv.histogram
+        ed.rendered = true
+        ed.showingCropView = false
+        // a sharp window belongs to the picture it was cut from
+        if (ed.detail != null) ed.detail = null
+        noteRender(ed, req, pv.width.toInt(), pv.height.toInt(), pv.engineMs, pv.uploadMs + pv.presentMs, pv)
+        takePendingCrop(ed, req.seq)
+        if (!req.draft && !req.before && viewRequests.value?.seq == req.seq) {
+            // the pixels on screen, read back once the drag is over, for what reads the photo
+            // (zoom bounds, the sharp windows, the tools that look at it)
+            val snap = withContext(e.viewRenders) { runCatching { e.session.snapshotView()?.toImageBitmap() }.getOrNull() }
+            if (snap != null && editor === ed && viewRequests.value?.seq == req.seq) {
+                ed.image = snap
+                requestDetail()
+            }
+            if (ed.adjusting == null) prefetchNeighbours(e, ed, req.width, req.height)
+        }
+        ed.rendering = false
+        return true
+    }
+
     /** Note [req]'s timings: the frame rate, the draft budget for the next draft, the open time, the log. */
-    private fun noteRender(ed: EditorState, req: ViewRequest, width: Int, height: Int, engineMs: Float, bitmapMs: Float) {
+    private fun noteRender(ed: EditorState, req: ViewRequest, width: Int, height: Int, engineMs: Float, bitmapMs: Float, shown: PresentedView? = null) {
         val now = android.os.SystemClock.elapsedRealtime()
         if (req.draft) {
             draftTimes.addLast(now)
-            val took = engineMs + bitmapMs
+            // drawn by the GPU, the draft only has the engine's time (and an upload) to fit in a frame
+            draftOnGpu = shown?.direct == true
+            val target = if (draftOnGpu) DRAFT_TARGET_GPU_MS else DRAFT_TARGET_MS
+            val took = if (shown != null) shown.engineMs + shown.uploadMs else engineMs + bitmapMs
             draftPixels = when {
-                took > DRAFT_TARGET_MS * 1.15f -> draftPixels * 0.85f
-                took < DRAFT_TARGET_MS * 0.6f -> draftPixels * 1.1f
+                took > target * 1.15f -> draftPixels * 0.85f
+                took < target * 0.6f -> draftPixels * 1.1f
                 else -> draftPixels
-            }.coerceIn(DRAFT_PIXELS_MIN, DRAFT_PIXELS_MAX)
+            }.coerceIn(DRAFT_PIXELS_MIN, if (draftOnGpu) DRAFT_PIXELS_MAX_GPU else DRAFT_PIXELS_MAX)
         } else if (ed.openMs == null && !req.before && !req.crop) {
             ed.openMs = now - ed.openedAt
         }
         while (draftTimes.isNotEmpty() && now - draftTimes.first() > 1000) draftTimes.removeFirst()
         if (!showRenderStats) return
-        val stats = RenderStats(req.draft, width, height, engineMs, bitmapMs, draftTimes.size, draftPixels.toInt())
+        val stats = RenderStats(req.draft, width, height, engineMs, bitmapMs, draftTimes.size, draftPixels.toInt(), shown?.uploadMs, shown?.presentMs, shown?.direct == true)
         renderStats = stats
         if (!req.draft) refreshBackend()
         android.util.Log.i(
             "LightCraftPerf",
-            "${if (req.draft) "draft" else "full"} ${width}x$height engine ${"%.1f".format(engineMs)} ms bitmap ${"%.1f".format(bitmapMs)} ms fps ${stats.fps} budget ${stats.draftBudget}",
+            "${if (req.draft) "draft" else "full"} ${width}x$height engine ${"%.1f".format(engineMs)} ms " +
+                (if (shown != null) "upload ${"%.1f".format(shown.uploadMs)} ms present ${"%.1f".format(shown.presentMs)} ms direct ${shown.direct}" else "bitmap ${"%.1f".format(bitmapMs)} ms") +
+                " fps ${stats.fps} budget ${stats.draftBudget}",
         )
     }
 
@@ -773,6 +932,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         profiles = pf
                     }
                     launch { renderDetails(e) }
+                    launch { redrawViews(e) }
                     renderViews(e)
                 }
                 .onFailure { loadError = it.message ?: it.toString() }
@@ -2216,7 +2376,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun draftScale(vp: IntSize): Float {
         val pixels = vp.width.toFloat() * vp.height.toFloat()
-        return if (pixels <= 0f) 0.5f else kotlin.math.sqrt(draftPixels / pixels).coerceIn(0.2f, 0.6f)
+        return if (pixels <= 0f) 0.5f else kotlin.math.sqrt(draftPixels / pixels).coerceIn(0.2f, if (draftOnGpu) 1f else 0.6f)
     }
 
     /** The mask the view shows over the photo, as the masking options ask (none outside Masking). */
@@ -2280,9 +2440,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun renderViews(e: Engine) {
-        viewRequests.filterNotNull().collect { req ->
+        viewRequests.filterNotNull().collect { first ->
+            var req = first
+            // into the GPU's surface, a draft starts at the screen's next frame with the latest value:
+            // one render per frame shown, the late ones never rendered
+            if (req.draft && surfaceReady && !req.crop) {
+                awaitVsync()
+                viewRequests.value?.takeIf { it.photo == req.photo && it.seq > req.seq }?.let { req = it }
+            }
+            if (req.seq <= lastRenderedSeq) return@collect
+            lastRenderedSeq = req.seq
             val ed = editor?.takeIf { it.photoId == req.photo } ?: return@collect
             if (obsolete(req)) return@collect
+            if (surfaceReady && !req.crop && presentView(e, ed, req)) return@collect
             ed.rendering = true
             var engineMs = 0f
             var bitmapMs = 0f
@@ -2316,6 +2486,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .mapCatching { checkNotNull(it) }
                     .onSuccess { (histogram, bitmap) ->
                         ed.image = bitmap
+                        // (drawn by Compose again: whatever the GPU drew is out of date)
+                        ed.onSurface = false
                         noteRender(ed, req, bitmap.width, bitmap.height, engineMs, bitmapMs)
                         // zoomed in, the part on screen again, of this render (a draft's comes with the next)
                         if (!req.draft) requestDetail()
