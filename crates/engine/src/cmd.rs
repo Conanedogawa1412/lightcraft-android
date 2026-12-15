@@ -18,6 +18,7 @@ pub use develop::{ResetTo, reset_settings};
 mod edit;
 mod export;
 pub(crate) mod face_detect;
+pub mod redeye_ai;
 mod face_models;
 mod face_recognize;
 pub mod filters;
@@ -181,6 +182,7 @@ pub fn command_specs() -> &'static [CommandSpec] {
         v.extend(denoise::specs());
         v.extend(face_models::specs());
         v.extend(face_detect::specs());
+        v.extend(redeye_ai::specs());
         v.extend(face_recognize::specs());
         v.extend(focus::specs());
         v.extend(activity::specs());

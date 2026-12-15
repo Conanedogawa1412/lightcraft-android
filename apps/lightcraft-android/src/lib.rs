@@ -1292,7 +1292,9 @@ impl MobileSession {
             (Some(_), false) => "GPU ready, surface not attached".to_string(),
             (None, _) => format!("Bitmap ({})", view_surface::shared_error().unwrap_or_else(|| "no GPU device for the view".into())),
         };
-        ChipUse { render, display, ai: "—".to_string() }
+        // the face landmarks (red eye): where they run once loaded
+        let ai = lightcraft_engine::cmd::redeye_ai::ai_chip().unwrap_or_else(|| "not loaded yet (red eye tool)".to_string());
+        ChipUse { render, display, ai }
     }
 
     /// Photo `id` with its edits but not its crop or straightening (turned and flipped as the photo

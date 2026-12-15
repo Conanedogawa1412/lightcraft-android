@@ -86,6 +86,18 @@ fn red_eye_commands_and_controls() {
 }
 
 #[test]
+fn ai_red_eye_commands_leave_a_faceless_photo_alone() {
+    let mut s = demo();
+    let r = s.execute("redeye.auto", &json!({})).unwrap();
+    assert_eq!((r["faces"].as_u64(), r["corrected"].as_u64()), (Some(0), Some(0)), "{r}");
+    assert!(r["chip"].is_string(), "{r}");
+    let r = s.execute("redeye.at", &json!({"point": [0.5, 0.5]})).unwrap();
+    assert!(matches!(r["kind"].as_str(), Some("none" | "noRed")), "{r}");
+    assert!(active_dev(&s).red_eye.is_empty());
+    assert!(s.execute("redeye.at", &json!({})).is_err());
+}
+
+#[test]
 fn pet_eye_catchlight_command() {
     let mut s = demo();
     s.execute("redeye.add", &json!({"center": [0.3, 0.4], "rx": 0.03, "ry": 0.03})).unwrap();
