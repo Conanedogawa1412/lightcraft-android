@@ -64,3 +64,33 @@ INTERNET**, aucune bibliothèque Google Play Services, de publicité, d'analytic
   téléchargement (erreur 429) ; pas de contournement.
 - Rendu et fluidité réels sur le Pixel 9 Pro (GPU Vulkan, 60 images/s), détection de visages
   d'Android, sélecteur de fichiers, icône (le secret n'est lu que par le workflow).
+
+## Reprise après les étapes A, B et C (version finale 1.0.0)
+
+### Cohérence
+
+- Textes : contrôle refait par script après les ajouts (yeux rouges, imperfections, édition HDR,
+  mesures par puce) : chaque clé anglaise a sa traduction française, pluriels compris.
+- Gestes : les nouveaux outils suivent les mêmes règles que les autres : un toucher sur la photo
+  pour agir à un endroit (yeux rouges), des puces pour les actions (Auto, sensibilités, Activé /
+  Désactivé), les curseurs avec les gestes habituels ; la barre avant/après capte son glisser et le
+  zoom n'en reçoit rien.
+- Thème sombre : la vue GPU (étape A) peint le fond avec la couleur de toile du thème (`Lc.canvas`) :
+  aucun éclair blanc ni bande noire à l'ouverture ou pendant la comparaison.
+
+### Mesures finales (hôte x86 4 cœurs, sans GPU : chemin de repli du processeur)
+
+| Mesure | JPEG 12,5 Mpx | DNG 12,5 Mpx |
+|---|---|---|
+| Ouverture : aperçu immédiat | 64 ms | 242 ms |
+| Ouverture : première vue complète (à froid) | 315 ms | 736 ms |
+| Réglage en direct, brouillon processeur (Exposition / Clarté / Température) | 4,8 / 8,3 / 4,8 ms | 5,1 / 7,4 / 23,5 ms |
+| Vue complète au relâchement | 66 à 105 ms | 143 à 174 ms |
+| Avant/après (rendu « avant ») | 99 ms | 162 ms |
+| Export JPEG pleine taille | 0,91 s | 2,19 s |
+| Yeux rouges automatiques (1 visage / 3 visages) | 76 / 143 ms | — |
+
+Sur le téléphone, le brouillon passe par le GPU (étape A : jusqu'à 4 Mpx, présenté directement dans
+la vue, une image par rafraîchissement de l'écran). Ces chiffres-là ne peuvent être mesurés que sur
+le Pixel : Préférences › Afficher les temps de rendu (puce, images/s pendant le geste, temps par
+étape).
