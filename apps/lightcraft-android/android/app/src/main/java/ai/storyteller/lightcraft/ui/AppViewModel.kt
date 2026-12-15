@@ -496,15 +496,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleCompare() {
         val ed = editor ?: return
         ed.compare = !ed.compare
-        if (ed.compare) refreshBefore(ed) else ed.beforeImage = null
+        if (ed.compare) {
+            refreshBefore(ed)
+        } else {
+            ed.beforeImage = null
+            val e = engine ?: return
+            viewModelScope.launch { withContext(e.viewRenders) { runCatching { e.session.clearCompare() } } }
+        }
     }
 
+    /**
+     * The "before" of the comparison: the photo without its edits, framed exactly as the edited one
+     * (crop, straightening, lens, canvas), at the view's size. Kept on the GPU beside the view when
+     * the GPU draws it, else as a bitmap.
+     */
     internal fun refreshBefore(ed: EditorState) {
         val e = engine ?: return
         val vp = ed.viewport
         if (vp.width <= 0 || vp.height <= 0) return
         viewModelScope.launch {
-            val before = withContext(e.viewRenders) { runCatching { e.session.renderView(ed.photoId, vp.width.toUInt(), vp.height.toUInt(), false, true, null).toImageBitmap() }.getOrNull() }
+            val onGpu = surfaceReady && withContext(e.viewRenders) {
+                runCatching { e.session.presentCompareBefore(ed.photoId, vp.width.toUInt(), vp.height.toUInt()) }.getOrDefault(false)
+            }
+            if (onGpu) {
+                if (ed.compare) ed.beforeImage = null
+                return@launch
+            }
+            val before = withContext(e.viewRenders) { runCatching { e.session.renderCompareBefore(ed.photoId, vp.width.toUInt(), vp.height.toUInt()).toImageBitmap() }.getOrNull() }
             if (ed.compare) ed.beforeImage = before
         }
     }
@@ -873,6 +891,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 requestDetail()
             }
             if (ed.adjusting == null) prefetchNeighbours(e, ed, req.width, req.height)
+            // (a new crop or straightening frames the "before" anew)
+            if (ed.compare) refreshBefore(ed)
         }
         ed.rendering = false
         return true
@@ -2252,6 +2272,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ed.cropTab = it.cropTab
         }
         ed.image = thumbnails.peek(thumbnailKey(p)) // a stand-in until the view is rendered
+        // the other photo's comparison picture is let go
+        viewModelScope.launch { withContext(e.viewRenders) { runCatching { e.session.clearCompare() } } }
         ed.openedAt = android.os.SystemClock.elapsedRealtime()
         editor = ed
         // what the desktop loupe shows meanwhile: the last view render, a raw's embedded JPEG or a thumbnail

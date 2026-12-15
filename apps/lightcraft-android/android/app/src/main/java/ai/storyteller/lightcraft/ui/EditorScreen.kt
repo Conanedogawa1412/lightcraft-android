@@ -1325,7 +1325,11 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
     // where the photo sits, for the GPU to draw it there (read in a snapshot flow: no recomposition)
     val background = Lc.canvas.toArgb().toUInt()
     LaunchedEffect(ed.photoId, background) {
-        snapshotFlow { ViewTransform(zoomAnim.value, panAnim.value.x, panAnim.value.y, swipeAnim.value, -1f, background) }
+        snapshotFlow {
+            // side by side: the line where the "before" picture ends (the GPU cuts there); held, the original whole
+            val split = if (ed.compare && !ed.showingBefore) ed.compareAt else -1f
+            ViewTransform(zoomAnim.value, panAnim.value.x, panAnim.value.y, swipeAnim.value, split, background)
+        }
             .collect { vm.setViewTransform(it) }
     }
     // once a zoom or a move settles, the part on screen is rendered sharp
@@ -1386,6 +1390,8 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
                 }
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    // the comparison line took it: no zoom, move, swipe or tap of the photo's
+                    if (ed.compare && down.isConsumed) return@awaitEachGesture
                     // a press a button over the photo took (Masking's +, say) isn't a tap or a hold on the photo
                     val onButton = down.isConsumed
                     val slop = viewConfiguration.touchSlop
@@ -1529,7 +1535,8 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
                 )
             }
             // zoomed in, the part on screen rendered sharp, over the photo it was cut from
-            val detail = ed.detail?.takeIf { it.base === image && zoom > 1f }
+            // (not while comparing: before and after are drawn alike, at the view's resolution)
+            val detail = ed.detail?.takeIf { it.base === image && zoom > 1f && !ed.compare }
             if (detail != null) {
                 Canvas(
                     Modifier.fillMaxSize().graphicsLayer {
@@ -1555,7 +1562,7 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
             // before and after side by side: the photo before, left of the line
             if (ed.compare) {
                 LaunchedEffect(ed.photoId, ed.viewport) { vm.refreshBefore(ed) }
-                ed.beforeImage?.let { before -> CompareSplit(ed, image, before, zoom, offset, swipe) }
+                CompareSplit(ed, image, ed.beforeImage.takeIf { !ed.onSurface }, zoom, offset, swipe)
             }
             // the neighbour being swiped in
             val incoming = if (swipe < 0) nextLook else if (swipe > 0) previousLook else null
@@ -1974,26 +1981,32 @@ private fun RenderStatsView(vm: AppViewModel, ed: EditorState, modifier: Modifie
 }
 
 /**
- * Before and after side by side: the photo before drawn over the left of the photo (as the photo is
- * placed, zoomed and moved), up to a line that a finger moves, "Before" and "After" on each side.
+ * Before and after side by side. The GPU draws both pictures itself, in the same frame, cut at
+ * [EditorState.compareAt] (see `ViewTransform.split`); without it, [before] (the photo without its
+ * edits, framed exactly as the edited one, at the view's size) is drawn here over the left of the
+ * photo. The line is moved by its handle only: that drag is never the photo's (no zoom, move,
+ * swipe or tap), so the photo and the bars stay where they are.
  */
 @Composable
-private fun BoxScope.CompareSplit(ed: EditorState, image: ImageBitmap, before: ImageBitmap, zoom: Float, offset: Offset, swipe: Float) {
-    Canvas(
-        Modifier.fillMaxSize().graphicsLayer {
-            scaleX = zoom
-            scaleY = zoom
-            translationX = offset.x + swipe
-            translationY = offset.y
-        },
-    ) {
-        val fit = min(size.width / image.width, size.height / image.height)
-        val w = image.width * fit
-        val h = image.height * fit
-        val left = (size.width - w) / 2f
-        val top = (size.height - h) / 2f
-        clipRect(left, top, left + w * ed.compareAt, top + h) {
-            drawImage(before, dstOffset = IntOffset(left.roundToInt(), top.roundToInt()), dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.High)
+private fun BoxScope.CompareSplit(ed: EditorState, image: ImageBitmap, before: ImageBitmap?, zoom: Float, offset: Offset, swipe: Float) {
+    if (before != null) {
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer {
+                scaleX = zoom
+                scaleY = zoom
+                translationX = offset.x + swipe
+                translationY = offset.y
+            },
+        ) {
+            // placed as the photo is (ContentScale.Fit, centred, rounded to pixels)
+            val fit = min(size.width / image.width, size.height / image.height)
+            val w = (image.width * fit).roundToInt()
+            val h = (image.height * fit).roundToInt()
+            val left = ((size.width - w) / 2f).roundToInt()
+            val top = ((size.height - h) / 2f).roundToInt()
+            clipRect(left.toFloat(), top.toFloat(), left + w * ed.compareAt, (top + h).toFloat()) {
+                drawImage(before, dstOffset = IntOffset(left, top), dstSize = IntSize(w, h), filterQuality = FilterQuality.High)
+            }
         }
     }
     // the line, in the view's own space (where the line falls on screen at this zoom)
@@ -2001,18 +2014,28 @@ private fun BoxScope.CompareSplit(ed: EditorState, image: ImageBitmap, before: I
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
         val fit = min(width / image.width, height / image.height)
-        val w = image.width * fit
-        val left = (width - w) / 2f
+        val w = (image.width * fit).roundToInt().toFloat()
+        val left = ((width - w) / 2f).roundToInt().toFloat()
         // a point x of the unzoomed view lands at centre + (x - centre) * zoom + offset
         val x = width / 2f + (left + w * ed.compareAt - width / 2f) * zoom + offset.x + swipe
         val density = LocalDensity.current
+        val span by rememberUpdatedState(w * zoom)
         Box(
             Modifier.fillMaxHeight().width(48.dp)
                 .offset { IntOffset((x - with(density) { 24.dp.toPx() }).roundToInt(), 0) }
-                .pointerInput(w, zoom) {
-                    detectDragGestures { change, drag ->
-                        change.consume()
-                        ed.compareAt = (ed.compareAt + drag.x / (w * zoom)).coerceIn(0f, 1f)
+                .pointerInput(Unit) {
+                    // taken at the touch (no slop to wait for), every move consumed: the photo's own
+                    // gestures see a consumed press and keep out of it
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        do {
+                            val ev = awaitPointerEvent()
+                            val change = ev.changes.firstOrNull { it.id == down.id } ?: break
+                            val dx = change.position.x - change.previousPosition.x
+                            if (dx != 0f && span > 0f) ed.compareAt = (ed.compareAt + dx / span).coerceIn(0f, 1f)
+                            ev.changes.forEach { it.consume() }
+                        } while (ev.changes.any { it.pressed })
                     }
                 },
             contentAlignment = Alignment.Center,
@@ -2023,7 +2046,7 @@ private fun BoxScope.CompareSplit(ed: EditorState, image: ImageBitmap, before: I
             }
         }
         val labelStyle = Modifier.padding(top = 60.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 8.dp, vertical = 3.dp)
-        Text(tr(R.string.before), color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp).then(labelStyle))
-        Text(tr(R.string.after), color = Color.White, fontSize = 12.sp, modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp).then(labelStyle))
+        Text(tr(R.string.before), color = Color.White, fontSize = 12.sp, maxLines = 1, modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp).then(labelStyle))
+        Text(tr(R.string.after), color = Color.White, fontSize = 12.sp, maxLines = 1, modifier = Modifier.align(Alignment.TopEnd).padding(end = 12.dp).then(labelStyle))
     }
 }
