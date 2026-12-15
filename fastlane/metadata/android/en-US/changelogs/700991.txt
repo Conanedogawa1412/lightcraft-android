@@ -1,0 +1,2 @@
+* Faster creative effects (all cores)
+* Translated merge errors, consistency pass
