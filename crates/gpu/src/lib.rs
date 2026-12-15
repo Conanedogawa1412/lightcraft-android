@@ -412,6 +412,18 @@ pub fn adapter_name() -> Option<String> {
     }
 }
 
+/// [`adapter_name`] of a device that already exists (never creates one): for status displays.
+pub fn existing_adapter_name() -> Option<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        existing_device().map(|g| format!("{} ({:?})", g.info.name, g.info.backend))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        None
+    }
+}
+
 /// Device buffers held by the renderer.
 #[cfg(not(target_arch = "wasm32"))]
 pub use ctx::GpuMemory;

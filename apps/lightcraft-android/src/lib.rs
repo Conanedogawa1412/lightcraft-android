@@ -336,6 +336,31 @@ pub struct RenderedImage {
     pub draft: bool,
 }
 
+/// A view drawn into the screen's surface ([`MobileSession::present_view`]): no pixels come back.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PresentedView {
+    pub photo: u64,
+    pub width: u32,
+    pub height: u32,
+    pub histogram: ImageHistogram,
+    pub draft: bool,
+    /// The render stayed on the GPU (no pixels went through the CPU); `false`: rendered on the CPU
+    /// or with a CPU effect, then uploaded once.
+    pub direct: bool,
+    /// The engine's render, the upload of CPU pixels (0 when direct), the drawing into the surface.
+    pub engine_ms: f32,
+    pub upload_ms: f32,
+    pub present_ms: f32,
+}
+
+/// Which chip does what: the renderer, the screen's drawing and the AI models (with the reason when it is the CPU).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChipUse {
+    pub render: String,
+    pub display: String,
+    pub ai: String,
+}
+
 /// An image's size in pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
 pub struct ImageSize {
@@ -454,6 +479,8 @@ pub struct MobileSession {
     /// library's own steps (a delete, a restore, an album) stay out of its reach, as in the
     /// reference app.
     edit_floor: Mutex<Option<usize>>,
+    /// The editor's photo drawn by the GPU into the screen's surface (`view_surface`).
+    presenter: Mutex<view_surface::Presenter>,
 }
 
 struct ViewStages {
@@ -464,7 +491,7 @@ struct ViewStages {
 
 impl MobileSession {
     fn wrap(session: Session) -> Self {
-        MobileSession { session: Mutex::new(session), view_stages: Mutex::new(None), edit_floor: Mutex::new(None) }
+        MobileSession { session: Mutex::new(session), view_stages: Mutex::new(None), edit_floor: Mutex::new(None), presenter: Mutex::default() }
     }
 
     fn lock(&self) -> MutexGuard<'_, Session> {
@@ -521,6 +548,8 @@ impl MobileSession {
         // the phone's own time for imports, edits and versions (the engine's default is a fixed test date)
         let mut s = Session::new().with_fs().with_system_clock();
         s.open_library(&dir, seed_demo).map_err(|e| MobileError::Library(e.to_string()))?;
+        // the GPU device the view is drawn with, handed to the engine's renderer (in the background)
+        view_surface::start();
         Ok(Arc::new(Self::wrap(s)))
     }
 
@@ -772,7 +801,9 @@ impl MobileSession {
     /// changed from how it was imported: Copy Settings' "Modified".
     pub fn modified_groups(&self, id: u64) -> Vec<String> {
         let s = self.lock();
-        let Some(d) = s.develop_of(PhotoId(id)) else { return Vec::new() };
+        let Some(d) = s.develop_of(PhotoId(id)) else {
+            return Vec::new();
+        };
         let base = lightcraft_engine::cmd::reset_settings(&s, PhotoId(id), &d, lightcraft_engine::cmd::ResetTo::Import);
         lightcraft_engine::develop::SettingsGroup::ALL
             .into_iter()
@@ -914,10 +945,7 @@ impl MobileSession {
         Ok(ImportReport {
             imported: r["imported"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default(),
             duplicates: r["duplicates"].as_array().map_or(0, |a| u32::try_from(a.len()).unwrap_or(u32::MAX)),
-            existing: r["duplicates"]
-                .as_array()
-                .map(|a| a.iter().filter_map(|d| d.get("existing").and_then(Value::as_u64)).collect())
-                .unwrap_or_default(),
+            existing: r["duplicates"].as_array().map(|a| a.iter().filter_map(|d| d.get("existing").and_then(Value::as_u64)).collect()).unwrap_or_default(),
             failed: r["failed"]
                 .as_array()
                 .map(|a| {
@@ -1062,8 +1090,8 @@ impl MobileSession {
     ) -> Result<Option<RenderedImage>, MobileError> {
         let photo = PhotoId(id);
         let (fw, fh) = (frame_width.max(1) as usize, frame_height.max(1) as usize);
-        let window = lightcraft_engine::pipeline::PixelWindow { x: x as usize, y: y as usize, w: width.max(1) as usize, h: height.max(1) as usize }
-            .clamped(fw, fh);
+        let window =
+            lightcraft_engine::pipeline::PixelWindow { x: x as usize, y: y as usize, w: width.max(1) as usize, h: height.max(1) as usize }.clamped(fw, fh);
         let job = {
             let mut s = self.lock();
             if s.catalog.photo(photo).is_none() {
@@ -1098,6 +1126,175 @@ impl MobileSession {
         Ok(rendered_image(id, r.rendered.map_err(MobileError::Render)?, true))
     }
 
+    /// Draw the editor's view into the surface kept under `handle` (`NativeSurface.attach`, from
+    /// the `SurfaceView`), `width × height` pixels: returns the GPU's name. `Err`: no GPU to draw
+    /// with — the app then shows the rendered pixels as before.
+    pub fn attach_view_surface(&self, handle: i64, width: u32, height: u32) -> Result<String, MobileError> {
+        // the device first (it may still be starting), outside the presenter's lock: views keep
+        // rendering into bitmaps meanwhile
+        let _ = view_surface::shared();
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).attach(handle, width, height).map_err(MobileError::Render)
+    }
+
+    /// The surface changed size.
+    pub fn resize_view_surface(&self, width: u32, height: u32) {
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).resize(width, height);
+    }
+
+    /// The surface is going away: returns once nothing draws into it any more.
+    pub fn detach_view_surface(&self) {
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).detach();
+    }
+
+    /// Whether views are drawn into a surface.
+    pub fn view_surface_attached(&self) -> bool {
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).is_attached()
+    }
+
+    /// How the photo sits in the view (zoom, move, swipe, comparison line). Cheap: call it as the
+    /// finger moves, then [`Self::redraw_view`] once per frame.
+    pub fn set_view_transform(&self, transform: ViewTransform) {
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).transform = transform;
+    }
+
+    /// Draw the pictures already on the GPU again (after [`Self::set_view_transform`]): no render.
+    /// Waits for the screen's next refresh. `false`: nothing to draw.
+    pub fn redraw_view(&self) -> bool {
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).present().is_some()
+    }
+
+    /// Forget the pictures on the GPU (another photo).
+    pub fn clear_view(&self) {
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).clear();
+    }
+
+    /// [`Self::render_view`], drawn straight into the surface: the render stays on the GPU when it
+    /// can and is drawn at the screen's next refresh. `None`: no surface (render with
+    /// [`Self::render_view`] instead). Blocks.
+    pub fn present_view(
+        &self,
+        id: u64,
+        max_width: u32,
+        max_height: u32,
+        draft: bool,
+        before: bool,
+        mask_overlay: Option<MaskOverlay>,
+    ) -> Result<Option<PresentedView>, MobileError> {
+        if !self.view_surface_attached() {
+            return Ok(None);
+        }
+        let photo = PhotoId(id);
+        let (w, h) = (max_width.max(1) as usize, max_height.max(1) as usize);
+        let started = std::time::Instant::now();
+        let job = self.lock().render_job(photo, w, h, before, true).ok_or(MobileError::NoPhoto(id))?.with_stages(self.stages_for(photo, before)).on_screen();
+        let job = with_mask_overlay(job, mask_overlay);
+        let job = if draft { job.draft() } else { job };
+        let mut r = job.run();
+        let engine_ms = started.elapsed().as_secs_f32() * 1e3;
+        let frame = r.frame.take();
+        self.lock().accept(&r);
+        let rendered = r.rendered.map_err(MobileError::Render)?;
+        let mut p = self.presenter.lock().unwrap_or_else(PoisonError::into_inner);
+        let direct = frame.is_some();
+        let (width, height) = match frame {
+            Some(f) => {
+                let size = (f.width as u32, f.height as u32);
+                p.set_frame(f, false);
+                size
+            }
+            None => {
+                p.set_pixels(&rendered.image, false);
+                (rendered.image.width as u32, rendered.image.height as u32)
+            }
+        };
+        p.photo = id;
+        let timing = p.present().unwrap_or_default();
+        let hg = rendered.histogram;
+        Ok(Some(PresentedView {
+            photo: id,
+            width,
+            height,
+            histogram: ImageHistogram { red: hg.r, green: hg.g, blue: hg.b, luma: hg.luma },
+            draft,
+            direct,
+            engine_ms,
+            upload_ms: timing.upload_ms,
+            present_ms: timing.present_ms,
+        }))
+    }
+
+    /// The "before" side of a side-by-side comparison (the photo without its edits, framed as the
+    /// edited one), kept on the GPU beside the view; [`ViewTransform::split`] says where the line
+    /// is. `false`: no surface.
+    pub fn present_compare_before(&self, id: u64, max_width: u32, max_height: u32) -> Result<bool, MobileError> {
+        if !self.view_surface_attached() {
+            return Ok(false);
+        }
+        let photo = PhotoId(id);
+        let job = self
+            .lock()
+            .compare_before_job(photo, max_width.max(1) as usize, max_height.max(1) as usize)
+            .ok_or(MobileError::NoPhoto(id))?
+            .with_stages(self.stages_for(photo, true))
+            .on_screen();
+        let mut r = job.run();
+        let frame = r.frame.take();
+        self.lock().accept(&r);
+        let rendered = r.rendered.map_err(MobileError::Render)?;
+        let mut p = self.presenter.lock().unwrap_or_else(PoisonError::into_inner);
+        match frame {
+            Some(f) => p.set_frame(f, true),
+            None => p.set_pixels(&rendered.image, true),
+        }
+        p.present();
+        Ok(true)
+    }
+
+    /// The comparison is over: the "before" picture is let go.
+    pub fn clear_compare(&self) {
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).clear_before();
+    }
+
+    /// The "before" side of a comparison as pixels (no surface: the app draws it itself), framed as
+    /// [`Self::present_compare_before`] frames it. Blocks.
+    pub fn render_compare_before(&self, id: u64, max_width: u32, max_height: u32) -> Result<RenderedImage, MobileError> {
+        let photo = PhotoId(id);
+        let job = self
+            .lock()
+            .compare_before_job(photo, max_width.max(1) as usize, max_height.max(1) as usize)
+            .ok_or(MobileError::NoPhoto(id))?
+            .with_stages(self.stages_for(photo, true));
+        let r = job.run();
+        self.lock().accept(&r);
+        Ok(rendered_image(id, r.rendered.map_err(MobileError::Render)?, false))
+    }
+
+    /// The picture on screen as pixels (once a gesture is over: for the tools that read the photo).
+    /// `None`: nothing drawn into a surface.
+    pub fn snapshot_view(&self) -> Option<RenderedImage> {
+        let p = self.presenter.lock().unwrap_or_else(PoisonError::into_inner);
+        let img = p.snapshot()?;
+        let photo = p.photo;
+        drop(p);
+        let histogram = lightcraft_raster::Histogram::of_srgb8(&img);
+        Some(rendered_image(photo, Rendered { image: img, histogram, deep: None }, false))
+    }
+
+    /// Which chip renders, draws and runs the AI models, and why when it is the CPU.
+    pub fn chip_use(&self) -> ChipUse {
+        let render = match lightcraft_engine::gpu::existing_adapter_name() {
+            Some(name) => format!("GPU {name}"),
+            None if !lightcraft_engine::gpu::ready() => "CPU (GPU starting)".to_string(),
+            None => format!("CPU ({})", lightcraft_engine::gpu::unavailable_reason().unwrap_or_else(|| "no GPU".into())),
+        };
+        let display = match (view_surface::shared(), self.view_surface_attached()) {
+            (Some(g), true) => format!("GPU {} (Vulkan surface)", g.info.name),
+            (Some(_), false) => "GPU ready, surface not attached".to_string(),
+            (None, _) => format!("Bitmap ({})", view_surface::shared_error().unwrap_or_else(|| "no GPU device for the view".into())),
+        };
+        ChipUse { render, display, ai: "—".to_string() }
+    }
+
     /// Photo `id` with its edits but not its crop or straightening (turned and flipped as the photo
     /// is), for the crop tool to draw the crop over. Fits `max_width × max_height`. Blocks.
     pub fn render_crop_view(&self, id: u64, max_width: u32, max_height: u32, draft: bool) -> Result<RenderedImage, MobileError> {
@@ -1122,7 +1319,9 @@ impl MobileSession {
     /// straightening, [`Self::render_crop_view`]) shows them: `x0, y0, x1, y1` of each, normalized.
     pub fn upright_guides(&self, id: u64) -> Vec<f64> {
         let s = self.lock();
-        let Some(p) = s.catalog.photo(PhotoId(id)) else { return Vec::new() };
+        let Some(p) = s.catalog.photo(PhotoId(id)) else {
+            return Vec::new();
+        };
         let frame = lightcraft_engine::pipeline::geometry::Frame::new(p.width.max(1) as usize, p.height.max(1) as usize, &p.develop, false);
         p.develop
             .geometry
@@ -1139,7 +1338,9 @@ impl MobileSession {
     /// Upright keeps its guides in (`[x, y]`; empty when there's no such photo).
     pub fn guide_point(&self, id: u64, x: f64, y: f64) -> Vec<f64> {
         let s = self.lock();
-        let Some(p) = s.catalog.photo(PhotoId(id)) else { return Vec::new() };
+        let Some(p) = s.catalog.photo(PhotoId(id)) else {
+            return Vec::new();
+        };
         if !(x.is_finite() && y.is_finite()) {
             return Vec::new();
         }
@@ -1158,15 +1359,7 @@ impl MobileSession {
         let corners = frame.crop_quad_norm().iter().flat_map(|q| [q.x, q.y]).collect();
         let r = d.crop.geometry.rect;
         let (aspect_w, aspect_h) = d.crop.aspect.unwrap_or((0, 0));
-        Some(CropFrame {
-            corners,
-            rect: vec![r.x0, r.y0, r.x1, r.y1],
-            angle: d.crop.geometry.angle,
-            aspect_w,
-            aspect_h,
-            width: frame.ow,
-            height: frame.oh,
-        })
+        Some(CropFrame { corners, rect: vec![r.x0, r.y0, r.x1, r.y1], angle: d.crop.geometry.angle, aspect_w, aspect_h, width: frame.ow, height: frame.oh })
     }
 
     /// The view ↔ photo mapping of photo `id` (its crop, straightening and flips).
@@ -1193,7 +1386,9 @@ impl MobileSession {
     /// The Remove spots of photo `id`, and which one is selected.
     pub fn spots(&self, id: u64) -> Vec<SpotInfo> {
         let s = self.lock();
-        let Some(p) = s.catalog.photo(PhotoId(id)) else { return Vec::new() };
+        let Some(p) = s.catalog.photo(PhotoId(id)) else {
+            return Vec::new();
+        };
         p.develop
             .spots
             .iter()
@@ -1211,7 +1406,9 @@ impl MobileSession {
     /// The masks of photo `id`, top first.
     pub fn masks(&self, id: u64) -> Vec<MaskInfo> {
         let s = self.lock();
-        let Some(p) = s.catalog.photo(PhotoId(id)) else { return Vec::new() };
+        let Some(p) = s.catalog.photo(PhotoId(id)) else {
+            return Vec::new();
+        };
         p.develop
             .masks
             .iter()
@@ -1292,7 +1489,9 @@ impl MobileSession {
     /// next to the one on screen: its source decoded and kept, its view at `max_width × max_height`
     /// rendered and cached, so opening it shows the render at once. Blocks.
     pub fn prefetch_view(&self, id: u64, max_width: u32, max_height: u32) {
-        let Some(job) = self.lock().loupe_job(PhotoId(id), max_width.max(1) as usize, max_height.max(1) as usize, true) else { return };
+        let Some(job) = self.lock().loupe_job(PhotoId(id), max_width.max(1) as usize, max_height.max(1) as usize, true) else {
+            return;
+        };
         let r = memory::in_background(|| job.run());
         self.lock().accept(&r);
     }
@@ -1487,3 +1686,5 @@ fn mime_type(file_name: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests;
+mod view_surface;
+pub use view_surface::ViewTransform;

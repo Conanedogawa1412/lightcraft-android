@@ -1,8 +1,6 @@
 use super::quick::QuickSource;
 use super::source::{DecodedSource, SourceLevel, SourceRef, VIEW_REUSE_SLACK};
-use super::{
-    Arc, DevelopSettings, Hash128, Histogram, PhotoId, PreviewCache, Quality, RenderRequest, Rendered, Rgb32f, Rgba8, Source, SourceInfo, StageCache,
-};
+use super::{Arc, DevelopSettings, Hash128, Histogram, PhotoId, PreviewCache, Quality, RenderRequest, Rendered, Rgb32f, Rgba8, Source, SourceInfo, StageCache};
 
 /// Everything needed to render one photo, detached from the session.
 #[derive(Clone)]
@@ -356,9 +354,10 @@ impl RenderJob {
                 // converted for the display below
                 let clip_view = self.request.overlay.is_clipping();
                 let request = if clip_view { RenderRequest { display: None, ..self.request } } else { self.request };
-                let pixels_needed =
-                    self.cache.is_some() || self.display.is_some() || (self.view_cache.is_some() && self.request.quality == Quality::Full);
-                let frame = (self.on_screen && !pixels_needed && gpu)
+                let pixels_needed = self.cache.is_some() || self.display.is_some() || (self.view_cache.is_some() && self.request.quality == Quality::Full);
+                // (the creative stage runs on the finished pixels: a picture with an effect comes back as pixels)
+                let creative = self.request.window.is_none() && crate::creative::active(&self.settings);
+                let frame = (self.on_screen && !pixels_needed && gpu && !creative)
                     .then(|| develop_on_screen(src, &info, &self.settings, &request, self.stages.as_deref()));
                 let (mut rendered, gpu_fallback) = match frame {
                     Some(OnScreen::Frame(frame, histogram)) => {
@@ -368,11 +367,7 @@ impl RenderJob {
                             photo: self.photo,
                             level: self.level,
                             key: self.key,
-                            rendered: Ok(Rendered {
-                                image: lightcraft_raster::Rgba8 { width: 0, height: 0, data: Vec::new() },
-                                histogram,
-                                deep: None,
-                            }),
+                            rendered: Ok(Rendered { image: lightcraft_raster::Rgba8 { width: 0, height: 0, data: Vec::new() }, histogram, deep: None }),
                             gpu_fallback: None,
                             loaded: (!was_loaded).then_some(source),
                             quick: None,
@@ -488,7 +483,9 @@ fn shrink_rgba(img: &Rgba8, nw: usize, nh: usize) -> Rgba8 {
     for &(y0, y1) in &ys {
         row.iter_mut().for_each(|r| *r = [0; 4]);
         for y in y0..y1 {
-            let Some(line) = img.data.get(y * w..(y + 1) * w) else { continue };
+            let Some(line) = img.data.get(y * w..(y + 1) * w) else {
+                continue;
+            };
             for (acc, &(x0, x1)) in row.iter_mut().zip(&xs) {
                 for px in line.get(x0..x1).unwrap_or(&[]) {
                     for (a, v) in acc.iter_mut().zip(px) {

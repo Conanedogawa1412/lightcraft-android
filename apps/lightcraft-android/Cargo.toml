@@ -16,6 +16,12 @@ workspace = true
 
 [dependencies]
 lightcraft-engine = { workspace = true }
+# the editor's view drawn by the GPU into the screen's SurfaceView (view_surface.rs)
+lightcraft-gpu = { workspace = true }
+lightcraft-android-surface = { workspace = true }
+pollster = { workspace = true }
+lightcraft-raster = { workspace = true }
+bytemuck = { workspace = true }
 # the view ↔ photo mapping (an affine) for the tools that act on the photo
 lightcraft-geom = { workspace = true }
 # the point curves' spline, for the Curve tool to draw them as the engine applies them

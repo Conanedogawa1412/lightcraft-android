@@ -26,15 +26,7 @@ impl crate::Session {
         Some(job)
     }
 
-    fn build_job(
-        &mut self,
-        id: PhotoId,
-        max_w: usize,
-        max_h: usize,
-        before: bool,
-        apply_crop: bool,
-        thumb_bucket: Option<usize>,
-    ) -> Option<RenderJob> {
+    fn build_job(&mut self, id: PhotoId, max_w: usize, max_h: usize, before: bool, apply_crop: bool, thumb_bucket: Option<usize>) -> Option<RenderJob> {
         let p = self.catalog.photo(id)?.clone();
         let settings = if before { Arc::new(self.before_settings(&p)) } else { p.develop.clone() };
         let level = SourceLevel::for_size(if thumb_bucket.is_some() {
@@ -59,8 +51,7 @@ impl crate::Session {
         let source_key = super::quick::source_identity(&p);
         let decoder = super::quick::decoder_key(&p);
         // Temporary "before" settings must not replace the photo's cached develop hash.
-        let settings_hash =
-            if before { settings.hash64() ^ crate::files::hot_pixel_key(&settings) } else { self.media.settings_hashes.get(id, &settings) };
+        let settings_hash = if before { settings.hash64() ^ crate::files::hot_pixel_key(&settings) } else { self.media.settings_hashes.get(id, &settings) };
         let salt = self.media.denoise_salt(id, &settings);
         let profile_salt = self.media.camera_profile_salt(&settings.profile.id);
         let lens = super::quick::lens_key(&p);
@@ -153,11 +144,7 @@ impl crate::Session {
     /// `profile_salt`: [`MediaCache::camera_profile_salt`] of `settings`' profile.
     pub fn variant_key(p: &Photo, settings: &DevelopSettings, edge: usize, profile_salt: u64) -> Hash128 {
         let mut k = Hasher128::new();
-        k.str(&content_key(p))
-            .str("variant")
-            .u64(settings.hash64() ^ crate::files::hot_pixel_key(settings))
-            .u64(edge as u64)
-            .u64(RENDER_CACHE_VERSION);
+        k.str(&content_key(p)).str("variant").u64(settings.hash64() ^ crate::files::hot_pixel_key(settings)).u64(edge as u64).u64(RENDER_CACHE_VERSION);
         with_process(&mut k, settings).u64(crate::camera_profiles::cache_key());
         if profile_salt != 0 {
             k.str("dcp").u64(profile_salt);
@@ -278,8 +265,7 @@ impl crate::Session {
     /// tile, `needed` the source's long edge the develop render would ask for.
     fn face_preview_cut(&self, p: &Photo, rect: lightcraft_geom::Rect, edge: usize, needed: usize) -> Option<crate::face_tiles::PreviewCut> {
         let (path, loader) = self.embedded_of(p)?;
-        if p.develop.orientation != lightcraft_geom::Orientation::Normal || self.media.availability.is_offline(&path) || p.width == 0 || p.height == 0
-        {
+        if p.develop.orientation != lightcraft_geom::Orientation::Normal || self.media.availability.is_offline(&path) || p.width == 0 || p.height == 0 {
             return None;
         }
         let want = needed.max(edge).max(1);
@@ -296,11 +282,7 @@ impl crate::Session {
         let salt = self.media.denoise_salt(p.id, &p.develop);
         let profile_salt = self.media.camera_profile_salt(&p.develop.profile.id);
         let mut k = Hasher128::new();
-        k.str(&content_key(p))
-            .str("view")
-            .u64(p.develop.hash64() ^ crate::files::hot_pixel_key(&p.develop))
-            .u64(apply_crop as u64)
-            .u64(RENDER_CACHE_VERSION);
+        k.str(&content_key(p)).str("view").u64(p.develop.hash64() ^ crate::files::hot_pixel_key(&p.develop)).u64(apply_crop as u64).u64(RENDER_CACHE_VERSION);
         with_process(&mut k, &p.develop).u64(crate::camera_profiles::cache_key());
         if salt != 0 {
             k.u64(salt);
@@ -328,19 +310,28 @@ impl crate::Session {
         Some(job)
     }
 
+    /// The "before" side of a side-by-side comparison: the photo without its edits, but framed as
+    /// the edited one is (crop, orientation, geometry, lens corrections and an expanded canvas
+    /// kept), so both sides line up pixel for pixel at the same size.
+    pub fn compare_before_job(&mut self, id: PhotoId, max_w: usize, max_h: usize) -> Option<RenderJob> {
+        let mut job = self.build_job(id, max_w, max_h, true, true, None)?;
+        let p = self.catalog.photo(id)?;
+        let mut s = (*job.settings).clone();
+        s.geometry = p.develop.geometry.clone();
+        s.optics = p.develop.optics;
+        let c = &p.develop.creative;
+        s.creative = lightcraft_develop::Creative { canvas: c.canvas, canvas_mode: c.canvas_mode, canvas_dark: c.canvas_dark, ..Default::default() };
+        job.key ^= s.hash64().rotate_left(7) ^ 0x6a09_e667_f3bc_c908;
+        job.settings = Arc::new(s);
+        Some(job)
+    }
+
     /// A render of one window of the loupe's frame, for a view zoomed past what one whole-frame
     /// render can hold: the frame is `full_w × full_h` (the size the loupe would draw it at) and
     /// the result is `window`'s pixels of it, at that scale, from the source level that size needs.
     /// Nothing is cached here (a window is only worth keeping while it is on screen). `None`: no
     /// such photo, or the window reads (spots, Auto Mask strokes) more than one render can hold.
-    pub fn region_job(
-        &mut self,
-        id: PhotoId,
-        full_w: usize,
-        full_h: usize,
-        window: lightcraft_pipeline::PixelWindow,
-        apply_crop: bool,
-    ) -> Option<RenderJob> {
+    pub fn region_job(&mut self, id: PhotoId, full_w: usize, full_h: usize, window: lightcraft_pipeline::PixelWindow, apply_crop: bool) -> Option<RenderJob> {
         self.region_job_of(id, full_w, full_h, window, apply_crop, false)
     }
 
@@ -379,15 +370,8 @@ impl crate::Session {
         let ppl = frame.px_per_long(full_w);
         lightcraft_pipeline::spots::window_for_reads_checked(&job.settings, &frame, full_w, full_h, ppl, window.clamped(full_w, full_h))?;
         job.request.window = Some(window);
-        job.key = Hasher128::new()
-            .u64(job.key)
-            .str("window")
-            .u64(window.x as u64)
-            .u64(window.y as u64)
-            .u64(window.w as u64)
-            .u64(window.h as u64)
-            .finish()
-            .0 as u64;
+        job.key =
+            Hasher128::new().u64(job.key).str("window").u64(window.x as u64).u64(window.y as u64).u64(window.w as u64).u64(window.h as u64).finish().0 as u64;
         Some(job)
     }
 
@@ -529,7 +513,9 @@ impl crate::Session {
     /// change (the pipeline reads the stored settings against the real as-shot white either way), only what As Shot
     /// says and what a smart preview renders with. Only for raws edited in Kelvin.
     fn learn_as_shot_wb(&mut self, id: PhotoId, info: &SourceInfo) {
-        let Some(p) = self.catalog.photo(id) else { return };
+        let Some(p) = self.catalog.photo(id) else {
+            return;
+        };
         if !info.raw || info.relative_wb || !p.develops_raw() || p.relative_wb() {
             return;
         }

@@ -1,0 +1,18 @@
+[package]
+name = "lightcraft-android-surface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "LightCraft on Android: the editor's SurfaceView as a wgpu surface (the only unsafe code of the app, JNI and the NDK window)"
+
+[lints]
+workspace = true
+
+[dependencies]
+lightcraft-gpu = { workspace = true }
+log = { workspace = true }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = { version = "0.21", default-features = false }
+ndk-sys = "0.6"
+raw-window-handle = "0.6"
