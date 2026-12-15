@@ -49,16 +49,21 @@ pub fn apply(r: &mut Rendered, s: &DevelopSettings) {
     }
     let lut: Vec<f32> = (0..256).map(|i| srgb_to_linear(i as f32 / 255.0)).collect();
     let mut planes = Planes::new(w, h);
-    for (i, p) in img.data.iter().enumerate() {
-        planes.r[i] = lut[p[0] as usize];
-        planes.g[i] = lut[p[1] as usize];
-        planes.b[i] = lut[p[2] as usize];
-    }
+    let data = &img.data;
+    planes.r.par_iter_mut().zip(planes.g.par_iter_mut()).zip(planes.b.par_iter_mut()).enumerate().for_each(|(i, ((r, g), b))| {
+        let p = data[i];
+        *r = lut[p[0] as usize];
+        *g = lut[p[1] as usize];
+        *b = lut[p[2] as usize];
+    });
     let out = process(planes, s);
     r.image = lightcraft_raster::Rgba8 {
         width: out.w,
         height: out.h,
-        data: (0..out.w * out.h).map(|i| [to_u8(linear_to_srgb(out.r[i])), to_u8(linear_to_srgb(out.g[i])), to_u8(linear_to_srgb(out.b[i])), 255]).collect(),
+        data: (0..out.w * out.h)
+            .into_par_iter()
+            .map(|i| [to_u8(linear_to_srgb(out.r[i])), to_u8(linear_to_srgb(out.g[i])), to_u8(linear_to_srgb(out.b[i])), 255])
+            .collect(),
     };
     r.histogram = Histogram::of_srgb8(&r.image);
     if let Some(deep) = r.deep.as_mut() {
@@ -123,6 +128,24 @@ impl Planes {
     fn channels(&self) -> [&Vec<f32>; 3] {
         [&self.r, &self.g, &self.b]
     }
+
+    /// `f(x, y, pixel)` on every pixel, rows side by side on the cores.
+    fn each(&mut self, f: impl Fn(usize, usize, &mut [f32; 3]) + Sync) {
+        let w = self.w;
+        self.r.par_chunks_mut(w).zip(self.g.par_chunks_mut(w)).zip(self.b.par_chunks_mut(w)).enumerate().for_each(|(y, ((r, g), b))| {
+            for x in 0..w {
+                let mut px = [r[x], g[x], b[x]];
+                f(x, y, &mut px);
+                r[x] = px[0];
+                g[x] = px[1];
+                b[x] = px[2];
+            }
+        });
+    }
+}
+
+fn luma3(px: &[f32; 3]) -> f32 {
+    0.2126 * px[0] + 0.7152 * px[1] + 0.0722 * px[2]
 }
 
 fn process(mut p: Planes, s: &DevelopSettings) -> Planes {
@@ -513,16 +536,15 @@ fn double_exposure(p: &mut Planes, c: &lightcraft_develop::Creative) {
     let opacity = (c.blend as f32 / 100.0).clamp(0.0, 1.0);
     let mode = c.blend_mode.round() as i32;
     let lut: Vec<f32> = (0..256).map(|i| i as f32 / 255.0).collect();
-    for y in 0..h {
-        for x in 0..w {
+    p.each(|x, y, px| {
+        {
             let sx = ((x as f32 + 0.5 - w as f32 / 2.0 - ox) / cover + pw / 2.0).floor();
             let sy = ((y as f32 + 0.5 - h as f32 / 2.0 - oy) / cover + ph / 2.0).floor();
             if sx < 0.0 || sy < 0.0 || sx >= pw || sy >= ph {
-                continue;
+                return;
             }
             let s = pic.data[sy as usize * pic.width + sx as usize];
-            let i = y * w + x;
-            let base = [enc(p.r[i]), enc(p.g[i]), enc(p.b[i])];
+            let base = [enc(px[0]), enc(px[1]), enc(px[2])];
             let mut out = [0.0f32; 3];
             for k in 0..3 {
                 let (a, b) = (base[k], lut[s[k] as usize]);
@@ -536,11 +558,9 @@ fn double_exposure(p: &mut Planes, c: &lightcraft_develop::Creative) {
                 };
                 out[k] = a + (m - a) * opacity;
             }
-            p.r[i] = dec(out[0]);
-            p.g[i] = dec(out[1]);
-            p.b[i] = dec(out[2]);
+            *px = [dec(out[0]), dec(out[1]), dec(out[2])];
         }
-    }
+    });
 }
 
 // ------------------------------------------------------------------ tonal contrast, drama, HDR look
@@ -560,7 +580,8 @@ fn local_contrast(p: &mut Planes, c: &lightcraft_develop::Creative) {
     let drama = c.drama as f32 / 100.0;
     let hdr = c.hdr as f32 / 100.0;
     let sat = 1.0 + c.drama_saturation as f32 / 100.0 * if c.drama_saturation > 0.0 { 0.6 } else { 1.0 };
-    for i in 0..n {
+    p.each(|x, yy, px| {
+        let i = yy * w + x;
         let l0 = lg[i];
         let tone = (2f32.powf(l0)).powf(1.0 / 2.2).clamp(0.0, 1.0);
         let ws = 1.0 - smoothstep((tone - 0.1) / 0.3);
@@ -574,12 +595,12 @@ fn local_contrast(p: &mut Planes, c: &lightcraft_develop::Creative) {
             l = wide[i] + (mean - wide[i]) * hdr * 0.55 + detail * (1.0 + hdr * 1.1) + (l - wide[i] - detail);
         }
         let k = 2f32.powf(l - l0);
-        let y = luma(p, i) * k;
-        for ch in [&mut p.r, &mut p.g, &mut p.b] {
-            let v = ch[i] * k;
-            ch[i] = (y + (v - y) * sat).max(0.0);
+        let y = luma3(px) * k;
+        for v in px.iter_mut() {
+            let v0 = *v * k;
+            *v = (y + (v0 - y) * sat).max(0.0);
         }
-    }
+    });
 }
 
 // ------------------------------------------------------------------ glow
@@ -596,11 +617,12 @@ fn glow(p: &mut Planes, c: &lightcraft_develop::Creative) {
     let rb = blur_plane(&(0..n).map(|i| bright(&p.r, i, ls[i])).collect::<Vec<_>>(), w, h, radius);
     let gb = blur_plane(&(0..n).map(|i| bright(&p.g, i, ls[i])).collect::<Vec<_>>(), w, h, radius);
     let bb = blur_plane(&(0..n).map(|i| bright(&p.b, i, ls[i])).collect::<Vec<_>>(), w, h, radius);
-    for i in 0..n {
-        p.r[i] += amount * rb[i] * (1.0 + 0.25 * warm);
-        p.g[i] += amount * gb[i];
-        p.b[i] += amount * bb[i] * (1.0 - 0.25 * warm);
-    }
+    p.each(|x, y, px| {
+        let i = y * w + x;
+        px[0] += amount * rb[i] * (1.0 + 0.25 * warm);
+        px[1] += amount * gb[i];
+        px[2] += amount * bb[i] * (1.0 - 0.25 * warm);
+    });
 }
 
 // ------------------------------------------------------------------ vintage, grunge, retro
@@ -609,8 +631,8 @@ fn vintage(p: &mut Planes, c: &lightcraft_develop::Creative) {
     let s = c.vintage as f32 / 100.0;
     let fade = c.vintage_fade as f32 / 100.0;
     let warm = c.vintage_warmth as f32 / 100.0;
-    for i in 0..p.w * p.h {
-        let (mut r, mut g, mut b) = (enc(p.r[i]), enc(p.g[i]), enc(p.b[i]));
+    p.each(|_, _, px| {
+        let (mut r, mut g, mut b) = (enc(px[0]), enc(px[1]), enc(px[2]));
         // the look: less colour, shadows to teal-green, highlights to cream
         let y = 0.299 * r + 0.587 * g + 0.114 * b;
         let (tr, tg, tb) = (y + (r - y) * 0.55, y + (g - y) * 0.55, y + (b - y) * 0.55);
@@ -625,10 +647,8 @@ fn vintage(p: &mut Planes, c: &lightcraft_develop::Creative) {
         r = f(r) + warm * 0.07;
         g = f(g) + warm * 0.02;
         b = f(b) - warm * 0.07;
-        p.r[i] = dec(r);
-        p.g[i] = dec(g);
-        p.b[i] = dec(b);
-    }
+        *px = [dec(r), dec(g), dec(b)];
+    });
 }
 
 fn grunge(p: &mut Planes, c: &lightcraft_develop::Creative) {
@@ -636,28 +656,27 @@ fn grunge(p: &mut Planes, c: &lightcraft_develop::Creative) {
     let s = c.grunge as f32 / 100.0;
     let seed = c.grunge_style.round() as u64 + 11;
     let scale = 6.0 / w.max(h) as f32;
-    for y in 0..h {
-        for x in 0..w {
-            let i = y * w + x;
+    p.each(|x, y, px| {
+        {
             // a stained, worn texture: broad blotches and fine grit
             let blot = fbm(x as f32 * scale, y as f32 * scale, seed);
             let grit = hash01(x as i64, y as i64, seed ^ 0xA5);
             let t = (blot * 0.8 + grit * 0.2).clamp(0.0, 1.0);
             let (dx, dy) = (x as f32 / w as f32 - 0.5, y as f32 / h as f32 - 0.5);
             let edge = 1.0 - (dx * dx + dy * dy) * 1.6 * s;
-            for ch in [&mut p.r, &mut p.g, &mut p.b] {
-                let a = enc(ch[i]);
+            for v in px.iter_mut() {
+                let a = enc(*v);
                 let o = if t < 0.5 { 2.0 * a * t } else { 1.0 - 2.0 * (1.0 - a) * (1.0 - t) };
                 let desat = a + (o - a) * s;
-                ch[i] = dec(desat * edge.max(0.0));
+                *v = dec(desat * edge.max(0.0));
             }
             // a little less colour, as worn prints have
-            let y = luma(p, i);
-            p.r[i] = y + (p.r[i] - y) * (1.0 - 0.35 * s);
-            p.g[i] = y + (p.g[i] - y) * (1.0 - 0.35 * s);
-            p.b[i] = y + (p.b[i] - y) * (1.0 - 0.35 * s);
+            let l = luma3(px);
+            for v in px.iter_mut() {
+                *v = l + (*v - l) * (1.0 - 0.35 * s);
+            }
         }
-    }
+    });
 }
 
 fn retro(p: &mut Planes, c: &lightcraft_develop::Creative) {
@@ -685,10 +704,9 @@ fn retro(p: &mut Planes, c: &lightcraft_develop::Creative) {
     let lines: Vec<(f32, f32, f32)> = (0..(scratches * 24.0) as i64)
         .map(|k| (hash01(k, 7, seed) * wf, hash01(k, 8, seed), 0.5 + hash01(k, 9, seed)))
         .collect();
-    for y in 0..h {
-        for x in 0..w {
-            let i = y * w + x;
-            let (mut r, mut g, mut b) = (enc(p.r[i]), enc(p.g[i]), enc(p.b[i]));
+    p.each(|x, y, px| {
+        {
+            let (mut r, mut g, mut b) = (enc(px[0]), enc(px[1]), enc(px[2]));
             if leaks > 0.0 {
                 for &(sx, sy, sr, col) in &spots {
                     let d = (((x as f32 - sx).powi(2) + (y as f32 - sy).powi(2)).sqrt() / sr).min(1.0);
@@ -719,11 +737,9 @@ fn retro(p: &mut Planes, c: &lightcraft_develop::Creative) {
                     b *= 0.4;
                 }
             }
-            p.r[i] = dec(r);
-            p.g[i] = dec(g);
-            p.b[i] = dec(b);
+            *px = [dec(r), dec(g), dec(b)];
         }
-    }
+    });
 }
 
 // ------------------------------------------------------------------ text, frame, canvas
