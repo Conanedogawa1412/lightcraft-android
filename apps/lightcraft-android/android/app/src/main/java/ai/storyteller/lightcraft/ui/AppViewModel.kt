@@ -38,6 +38,7 @@ import ai.storyteller.lightcraft.core.whiteBalanceModes
 import ai.storyteller.lightcraft.engine.DeviceAccess
 import ai.storyteller.lightcraft.engine.DeviceMedia
 import ai.storyteller.lightcraft.engine.DevicePhoto
+import ai.storyteller.lightcraft.engine.ChipWork
 import ai.storyteller.lightcraft.engine.Engine
 import ai.storyteller.lightcraft.engine.PhotoFiles
 import ai.storyteller.lightcraft.engine.DraftBitmaps
@@ -122,6 +123,8 @@ class RenderStats(
     val framesShown: Long = 0,
     /** The slider and value the picture on screen was rendered with (null: no slider moved yet). */
     val shownValue: String? = null,
+    /** Each role's chip or cores, the render thread's time, ADPF and the heat (one line each). */
+    val roles: List<String> = emptyList(),
 )
 
 /** A snackbar message, with an optional action. */
@@ -825,6 +828,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** When the render under way started (elapsed ms; null: none), so a slow render is not taken for a stuck screen. */
     private var renderingSince: Long? = null
+
+    /** The last frame's work on the render thread (its render and present), ns. */
+    private var frameNanos = 0L
     private var presentDeadline: Job? = null
 
     /**
@@ -934,7 +940,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** The screen's next frame (Choreographer): a render or a redraw starts then, with the latest values. */
-    private suspend fun awaitVsync(): Long = withContext(Dispatchers.Main.immediate) {
+    private suspend fun awaitVsync(e: Engine): Long = withContext(e.viewRenders) {
+        // (the render thread's own Choreographer: the frame's start comes there, the main thread is not involved)
         val choreographer = Choreographer.getInstance()
         suspendCancellableCoroutine { c ->
             val callback = Choreographer.FrameCallback { c.resume(it) }
@@ -946,7 +953,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Zoom, move, swipe: the pictures already on the GPU drawn again, once per frame, never rendered. */
     private suspend fun redrawViews(e: Engine) {
         viewTransforms.filterNotNull().collect {
-            if (surfaceReady) awaitVsync()
+            if (surfaceReady) awaitVsync(e)
             val t = viewTransforms.value ?: return@collect
             val ready = surfaceReady
             withContext(e.viewRenders) {
@@ -980,7 +987,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         framesShown = pv.framesPresented.toLong()
         lastShownSeq = req.seq
         ed.onSurface = true
-        ed.histogram = pv.histogram
+        // (a draft drawn by the GPU reads nothing back: the histogram stays the last full render's until the release)
+        if (!(req.draft && pv.direct)) ed.histogram = pv.histogram
         ed.rendered = true
         ed.showingCropView = false
         // a sharp window belongs to the picture it was cut from
@@ -995,12 +1003,45 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ed.image = snap
                 requestDetail()
             }
-            if (ed.adjusting == null) prefetchNeighbours(e, ed, req.width, req.height)
+            if (ed.adjusting == null) {
+                prepareFaces(e, ed)
+                prefetchNeighbours(e, ed, req.width, req.height)
+            }
             // (a new crop or straightening frames the "before" anew)
             if (ed.compare) refreshBefore(ed)
         }
         ed.rendering = false
         return true
+    }
+
+    /** What runs where (render timings): the main thread, the render thread, the compute pool, the efficient cores, ADPF, the heat. */
+    private fun chipLines(): List<String> {
+        val chip = engine?.chip ?: return emptyList()
+        val roles = chip.roles
+        val core = { tid: Int -> chip.lastCore(tid).takeIf { it >= 0 }?.toString() ?: "?" }
+        val heat = when (chip.thermalStatus) {
+            android.os.PowerManager.THERMAL_STATUS_NONE -> R.string.heat_none
+            android.os.PowerManager.THERMAL_STATUS_LIGHT -> R.string.heat_light
+            android.os.PowerManager.THERMAL_STATUS_MODERATE -> R.string.heat_moderate
+            android.os.PowerManager.THERMAL_STATUS_SEVERE -> R.string.heat_severe
+            else -> R.string.heat_critical
+        }
+        val room = chip.thermalHeadroom()
+        val adpf = when (chip.hintState) {
+            "on" -> R.string.adpf_on
+            "refused" -> R.string.adpf_refused
+            "unsupported" -> R.string.adpf_unsupported
+            "…" -> R.string.adpf_waiting
+            else -> R.string.adpf_old
+        }
+        return listOf(
+            tr(R.string.stats_role_ui, core(android.os.Process.myPid())),
+            tr(R.string.stats_role_render, core(chip.renderTid), "%.1f".format(frameNanos / 1e6)),
+            tr(R.string.stats_role_compute, "${roles?.computeThreads?.size ?: 0}", ChipWork.cores(roles?.performance ?: emptyList())),
+            tr(R.string.stats_role_small, ChipWork.cores(roles?.efficiency ?: emptyList()), chip.efficientTids().joinToString(",") { core(it) }.ifEmpty { "—" }),
+            tr(R.string.stats_role_adpf, tr(adpf), "${chip.hintThreads}"),
+            tr(R.string.stats_role_heat, tr(heat), if (room.isNaN()) "—" else "%.2f".format(room), "%.2f".format(chip.draftFactor())),
+        )
     }
 
     /** Note [req]'s timings: the frame rate, the draft budget for the next draft, the open time, the log. */
@@ -1024,7 +1065,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (!showRenderStats) return
         val stats = RenderStats(
             req.draft, width, height, engineMs, bitmapMs, draftTimes.size, draftPixels.toInt(), shown?.uploadMs, shown?.presentMs, shown?.direct == true,
-            if (shown != null) framesShown else bitmapsShown, req.tag,
+            if (shown != null) framesShown else bitmapsShown, req.tag, chipLines(),
         )
         renderStats = stats
         if (!req.draft) refreshBackend()
@@ -2507,7 +2548,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun draftScale(vp: IntSize): Float {
         val pixels = vp.width.toFloat() * vp.height.toFloat()
-        return if (pixels <= 0f) 0.5f else kotlin.math.sqrt(draftPixels / pixels).coerceIn(0.2f, if (draftOnGpu) 1f else 0.6f)
+        // a warm phone: smaller drafts during the drag (never a smaller full render)
+        val heat = engine?.chip?.draftFactor() ?: 1f
+        return if (pixels <= 0f) 0.5f else kotlin.math.sqrt(draftPixels * heat / pixels).coerceIn(0.2f, if (draftOnGpu) 1f else 0.6f)
     }
 
     /** The mask the view shows over the photo, as the masking options ask (none outside Masking). */
@@ -2576,7 +2619,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // into the GPU's surface, a draft starts at the screen's next frame with the latest value:
             // one render per frame shown, the late ones never rendered
             if (req.draft && surfaceReady && !req.crop) {
-                awaitVsync()
+                awaitVsync(e)
                 viewRequests.value?.takeIf { it.photo == req.photo && it.seq > req.seq }?.let { req = it }
             }
             if (req.seq <= lastRenderedSeq) return@collect
@@ -2584,10 +2627,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ed = editor?.takeIf { it.photoId == req.photo } ?: return@collect
             if (obsolete(req)) return@collect
             renderingSince = android.os.SystemClock.elapsedRealtime()
+            val t0 = System.nanoTime()
             try {
                 renderView(e, ed, req)
             } finally {
                 renderingSince = null
+                // the frame's work, told to the system (ADPF), so it wakes the right cores at the right time
+                frameNanos = System.nanoTime() - t0
+                e.chip.frameDone(frameNanos)
             }
         }
     }
@@ -2640,7 +2687,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         ed.rendered = true
                         ed.showingCropView = req.crop
                         takePendingCrop(ed, req.seq)
-                        if (!req.draft && !req.before && !req.crop && ed.adjusting == null) prefetchNeighbours(e, ed, req.width, req.height)
+                        if (!req.draft && !req.before && !req.crop && ed.adjusting == null) {
+                            prepareFaces(e, ed)
+                            prefetchNeighbours(e, ed, req.width, req.height)
+                        }
                     }
                     .onFailure {
                         // (not a screen that froze: the render failed, and says so)
@@ -2651,6 +2701,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 ed.rendering = false
             }
         }
+    }
+
+    /** The photo whose faces were looked for ahead (once per photo). */
+    private var facesReadied: ULong? = null
+
+    /**
+     * Once a photo is on screen, its faces found in the background (the AI, on the GPU when it can), once,
+     * kept in the engine's memory only: the face tools and red eye then start at once.
+     */
+    private fun prepareFaces(e: Engine, ed: EditorState) {
+        if (facesReadied == ed.photoId) return
+        facesReadied = ed.photoId
+        viewModelScope.launch(e.prefetch) { runCatching { e.session.prepareFaces() } }
     }
 
     /**

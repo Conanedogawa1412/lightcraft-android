@@ -1108,4 +1108,21 @@
     <string name="stats_preview">Preview: %1$s</string>
     <string name="stats_preview_auto">Preview: Compatibility (auto, %1$s)</string>
     <string name="stats_shown">On screen: %1$s pictures · last %2$s</string>
+    <!-- Work across the chip (1.0.1) -->
+    <string name="stats_role_ui">UI: main thread, core %1$s</string>
+    <string name="stats_role_render">Render: own thread, core %1$s · %2$s ms</string>
+    <string name="stats_role_compute">Compute: %1$s threads, cores %2$s</string>
+    <string name="stats_role_small">Files, thumbnails: cores %1$s (now %2$s)</string>
+    <string name="stats_role_adpf">ADPF: %1$s · 8 ms target · %2$s threads</string>
+    <string name="stats_role_heat">Heat: %1$s · headroom %2$s · drafts ×%3$s</string>
+    <string name="heat_none">none</string>
+    <string name="heat_light">light</string>
+    <string name="heat_moderate">moderate</string>
+    <string name="heat_severe">severe</string>
+    <string name="heat_critical">critical</string>
+    <string name="adpf_on">on</string>
+    <string name="adpf_refused">refused</string>
+    <string name="adpf_unsupported">not on this phone</string>
+    <string name="adpf_waiting">starting</string>
+    <string name="adpf_old">needs Android 12</string>
 </resources>

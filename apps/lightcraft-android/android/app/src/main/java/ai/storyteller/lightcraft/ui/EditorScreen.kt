@@ -1974,6 +1974,8 @@ private fun RenderStatsView(vm: AppViewModel, ed: EditorState, modifier: Modifie
             else tr(R.string.stats_preview, tr(if (vm.previewMode == "gpu") R.string.preview_gpu else R.string.preview_compat)),
         )
         if (st != null) add(tr(R.string.stats_shown, "${st.framesShown}", st.shownValue ?: "—"))
+        // each part of the chip: what it runs, on which cores, how long a frame takes, ADPF and the heat
+        st?.roles?.let { addAll(it) }
         val chips = vm.chipUse
         if (chips != null) {
             add(tr(R.string.stats_chip_render, chips.render))

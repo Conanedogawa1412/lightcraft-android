@@ -34,15 +34,17 @@ class Engine private constructor(
      * view is made from (an original decoded whole takes about half a gigabyte more).
      */
     val zoomEdge: Int,
+    /** What runs where on the phone's chip (render thread, fast and efficient cores, ADPF, heat). */
+    val chip: ChipWork,
 ) {
     /** Commands run one at a time, in the order the UI issued them. */
     val commands: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1)
 
-    /** The editor's view renders: one at a time, the latest request wins. */
-    val viewRenders: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
+    /** The editor's view renders: one at a time on the render thread, the latest request wins. */
+    val viewRenders: CoroutineDispatcher = chip.render
 
-    /** Grid thumbnails (renders of up to 512 px, or the cache). */
-    val thumbnails: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(2)
+    /** Grid thumbnails (renders of up to 512 px, or the cache), on the efficient cores. */
+    val thumbnails: CoroutineDispatcher = chip.efficient.limitedParallelism(2)
 
     /**
      * What the open editor shows besides its view: preset, profile and version previews, the masks'
@@ -50,8 +52,11 @@ class Engine private constructor(
      */
     val looks: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(2)
 
-    /** Neighbours readied ahead (a full source decode and a screen-size render each): one at a time. */
-    val prefetch: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
+    /**
+     * Neighbours readied ahead (a full source decode and a screen-size render each): one at a time, on
+     * the efficient cores (the decode's tiles still go to the compute pool on the fast ones).
+     */
+    val prefetch: CoroutineDispatcher = chip.efficient.limitedParallelism(1)
 
     /** Run [block] on the session, after the commands issued before it. */
     suspend fun <T> command(block: MobileSession.() -> T): T = withContext(commands) { session.block() }
@@ -63,6 +68,8 @@ class Engine private constructor(
 
         fun open(context: Context): Engine {
             initLogging()
+            // (first: the compute pool starts on the fast cores before any image work)
+            val chip = ChipWork(context)
             val library = File(context.filesDir, LIBRARY_FOLDER)
             val staging = File(context.filesDir, "Import").apply { mkdirs() }
             var problem: String? = null
@@ -79,7 +86,7 @@ class Engine private constructor(
             if (am?.isLowRamDevice == true) session.setMemoryBudget(256u)
             val ram = am?.let { ActivityManager.MemoryInfo().also(it::getMemoryInfo).totalMem } ?: 0L
             val zoomEdge = if (ram >= 7L shl 30) Int.MAX_VALUE else 2560
-            return Engine(session, staging, library.takeIf { problem == null }, problem, zoomEdge)
+            return Engine(session, staging, library.takeIf { problem == null }, problem, zoomEdge, chip)
         }
     }
 }
