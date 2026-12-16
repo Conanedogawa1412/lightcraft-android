@@ -1327,6 +1327,16 @@ impl MobileSession {
         Some(rendered_image(photo, Rendered { image: img, histogram, deep: None }, false))
     }
 
+    /// The faces of the open photo found ahead, once, in the background (call it off the main thread once the photo
+    /// is on screen): the face tools and red eye then start at once. Kept in memory only, for this photo: never
+    /// written, logged or exported. Returns once they are found (or there is nothing to do).
+    pub fn prepare_faces(&self) {
+        let work = lightcraft_engine::cmd::redeye_ai::prepare_faces(&mut self.lock());
+        if let Some(work) = work {
+            work();
+        }
+    }
+
     /// Which chip renders, draws and runs the AI models, and why when it is the CPU.
     pub fn chip_use(&self) -> ChipUse {
         let render = match lightcraft_engine::gpu::existing_adapter_name() {

@@ -4,13 +4,15 @@
 //!
 //! The photo is looked at upright and uncropped, with its default settings. The irises' centres and radii and
 //! the lids' outlines only bound where the red pupil is searched: they are dropped once each pupil's outline is
-//! found. Only that outline (`RedEye::pupil`) goes into the settings; nothing here logs, caches or writes the
-//! face's points, and nothing about them reaches the exported file.
+//! found. Only that outline (`RedEye::pupil`) goes into the settings; nothing here logs or writes the face's
+//! points, and nothing about them reaches the exported file. The faces found on the open photo are kept in memory
+//! only ([`FACES`], the last photo's, never on disk), so the networks run once per photo: in the background as
+//! soon as it opens ([`prepare_faces`]), then for each tool that looks at faces.
 
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use lightcraft_develop::{DevelopSettings, MAX_RED_EYES, RED_EYE_CONTOUR, RedEye};
-use lightcraft_faces::mediapipe::{FaceLandmarker, Rgb};
+use lightcraft_faces::mediapipe::{FaceBox, FaceEyes, FaceLandmarker, Rgb};
 use lightcraft_geom::Point;
 use lightcraft_pipeline::redeye::{FoundPupil, PupilRegion, find_glow, find_pupil};
 use serde_json::{Value, json};
@@ -71,22 +73,88 @@ pub fn ai_chip() -> Option<String> {
 type Picture = Arc<(Vec<u8>, usize, usize)>;
 static PICTURE: Mutex<Option<(lightcraft_catalog::PhotoId, String, Picture)>> = Mutex::new(None);
 
-fn picture(s: &mut Session, id: lightcraft_catalog::PhotoId) -> std::result::Result<Picture, String> {
+/// What the picture of photo `id` depends on (its orientation).
+fn picture_key(s: &Session, id: lightcraft_catalog::PhotoId) -> String {
+    format!("{:?}", s.develop_of(id).map(|d| d.orientation).unwrap_or_default())
+}
+
+fn cached_picture(id: lightcraft_catalog::PhotoId, key: &str) -> Option<Picture> {
+    PICTURE.lock().unwrap_or_else(PoisonError::into_inner).as_ref().filter(|(pid, k, _)| *pid == id && k == key).map(|(_, _, pic)| pic.clone())
+}
+
+/// The render of photo `id`'s picture, prepared on the session (run it with [`keep_picture`]).
+fn picture_job(s: &mut Session, id: lightcraft_catalog::PhotoId) -> std::result::Result<crate::media::RenderJob, String> {
     let orientation = s.develop_of(id).map(|d| d.orientation).unwrap_or_default();
-    let key = format!("{orientation:?}");
-    if let Some((pid, k, pic)) = PICTURE.lock().unwrap_or_else(PoisonError::into_inner).as_ref()
-        && *pid == id
-        && *k == key
-    {
-        return Ok(pic.clone());
-    }
     let settings = DevelopSettings { orientation, ..DevelopSettings::default() };
-    let job = s.preview_job(id, EYE_EDGE, EYE_EDGE, false, &settings).ok_or("no such photo")?;
+    s.preview_job(id, EYE_EDGE, EYE_EDGE, false, &settings).ok_or_else(|| "no such photo".into())
+}
+
+fn keep_picture(id: lightcraft_catalog::PhotoId, key: String, job: crate::media::RenderJob) -> std::result::Result<Picture, String> {
     let image = job.run().rendered?.image;
     let rgb: Vec<u8> = image.data.iter().flat_map(|px| [px[0], px[1], px[2]]).collect();
     let pic = Arc::new((rgb, image.width, image.height));
     *PICTURE.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, key, pic.clone()));
     Ok(pic)
+}
+
+fn picture(s: &mut Session, id: lightcraft_catalog::PhotoId) -> std::result::Result<Picture, String> {
+    let key = picture_key(s, id);
+    if let Some(pic) = cached_picture(id, &key) {
+        return Ok(pic);
+    }
+    let job = picture_job(s, id)?;
+    keep_picture(id, key, job)
+}
+
+/// The faces found on a picture, each with its eyes (`None`: the landmarks didn't place them).
+type Detected = Arc<Vec<(FaceBox, Option<FaceEyes>)>>;
+/// The faces of the last photo's picture: in memory only (never written, logged or exported), so the networks run
+/// once per photo.
+static FACES: Mutex<Option<(lightcraft_catalog::PhotoId, String, Detected)>> = Mutex::new(None);
+
+fn cached_faces(id: lightcraft_catalog::PhotoId, key: &str) -> Option<Detected> {
+    FACES.lock().unwrap_or_else(PoisonError::into_inner).as_ref().filter(|(pid, k, _)| *pid == id && k == key).map(|(_, _, f)| f.clone())
+}
+
+/// The faces and eyes of photo `id`'s picture `img` (key `key`): found once, then from memory.
+fn detected(m: &FaceLandmarker, id: lightcraft_catalog::PhotoId, key: &str, img: &Rgb) -> std::result::Result<Detected, String> {
+    if let Some(f) = cached_faces(id, key) {
+        return Ok(f);
+    }
+    let mut found = Vec::new();
+    for f in m.faces(img)? {
+        let eyes = m.eyes(img, &f)?;
+        found.push((f, eyes));
+    }
+    let found = Arc::new(found);
+    *FACES.lock().unwrap_or_else(PoisonError::into_inner) = Some((id, key.to_owned(), found.clone()));
+    Ok(found)
+}
+
+/// The faces of the active photo found ahead, in the background, as soon as it opens: the picture's render is
+/// prepared on the session (quick), the rest is the work returned, to run without it. `None`: nothing to do (found
+/// already, or no photo).
+pub fn prepare_faces(s: &mut Session) -> Option<impl FnOnce() + Send + use<>> {
+    let id = s.active()?;
+    let key = picture_key(s, id);
+    if cached_faces(id, &key).is_some() {
+        return None;
+    }
+    let pic = cached_picture(id, &key);
+    let job = if pic.is_none() { Some(picture_job(s, id).ok()?) } else { None };
+    Some(move || {
+        let pic = match (pic, job) {
+            (Some(p), _) => p,
+            (None, Some(job)) => match keep_picture(id, key.clone(), job) {
+                Ok(p) => p,
+                Err(_) => return,
+            },
+            (None, None) => return,
+        };
+        let Ok(m) = landmarker() else { return };
+        let img = Rgb { data: &pic.0, width: pic.1, height: pic.2 };
+        let _ = detected(&m, id, &key, &img);
+    })
 }
 
 /// A correction for `p` (picture pixels) in a `w × h` picture: centred on the pupil, its outline as fractions of the
@@ -138,18 +206,20 @@ fn auto(s: &mut Session, p: &Value) -> Result<Value> {
     let darken = f64_or(p, "darken", 60.0).clamp(0.0, 100.0);
     let m = landmarker().map_err(|e| bad(C, e))?;
     let t0 = Instant::now();
+    let key = picture_key(s, id);
     let pic = picture(s, id).map_err(|e| bad(C, e))?;
     let (rgb, w, h) = (&pic.0, pic.1, pic.2);
     let img = Rgb { data: rgb, width: w, height: h };
     let render_ms = ms(t0);
     let t1 = Instant::now();
-    let faces = m.faces(&img).map_err(|e| bad(C, e))?;
+    // (found ahead as the photo opened, most often)
+    let faces = detected(&m, id, &key, &img).map_err(|e| bad(C, e))?;
     let detect_ms = ms(t1);
     let t2 = Instant::now();
     let mut found = Vec::new();
     let mut eyes_seen = 0;
-    for f in &faces {
-        let Some(fe) = m.eyes(&img, f).map_err(|e| bad(C, e))? else { continue };
+    for (_, fe) in faces.iter() {
+        let Some(fe) = fe else { continue };
         for eye in &fe.eyes {
             eyes_seen += 1;
             let region = PupilRegion::Iris { cx: eye.iris.0, cy: eye.iris.1, r: eye.iris_r, lids: &eye.lids };
@@ -255,14 +325,15 @@ fn find_faces(s: &mut Session, _: &Value) -> Result<Value> {
     let id = s.active().ok_or_else(|| bad(C, "no active photo"))?;
     let m = landmarker().map_err(|e| bad(C, e))?;
     let t0 = Instant::now();
+    let key = picture_key(s, id);
     let pic = picture(s, id).map_err(|e| bad(C, e))?;
     let (rgb, w, h) = (&pic.0, pic.1, pic.2);
     let img = Rgb { data: rgb, width: w, height: h };
     let (fw, fh) = (w.max(1) as f64, h.max(1) as f64);
     let mut faces = Vec::new();
-    for f in m.faces(&img).map_err(|e| bad(C, e))? {
-        let eyes = match m.eyes(&img, &f).map_err(|e| bad(C, e))? {
-            Some(fe) => fe.eyes.map(|e| e.iris),
+    for (f, fe) in detected(&m, id, &key, &img).map_err(|e| bad(C, e))?.iter() {
+        let eyes = match fe {
+            Some(fe) => [fe.eyes[0].iris, fe.eyes[1].iris],
             None => f.eyes,
         };
         let n = |(x, y): (f32, f32)| json!([f64::from(x) / fw, f64::from(y) / fh]);
@@ -281,7 +352,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Find Faces",
             [],
             None,
-            "{} — the faces of the active photo by the built-in face landmarks, upright and uncropped (0..1): {faces: [{box: [x0, y0, x1, y1], eyes: [[x, y] (the subject's right eye), [x, y]]}], ms, chip}; nothing is kept",
+            "{} — the faces of the active photo by the built-in face landmarks, upright and uncropped (0..1): {faces: [{box: [x0, y0, x1, y1], eyes: [[x, y] (the subject's right eye), [x, y]]}], ms, chip}; found once per photo, kept in memory only",
             has_active,
             find_faces
         ),
