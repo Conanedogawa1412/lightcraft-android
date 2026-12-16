@@ -53,7 +53,8 @@ impl Histogram {
     /// HDR histograms: the first bin above SDR white (SDR takes the left half).
     pub const HDR_FROM: usize = Self::BINS / 2;
 
-    fn empty(hdr: Option<HdrBins>) -> Histogram {
+    /// No pixel counted yet (every bin 0).
+    pub fn empty(hdr: Option<HdrBins>) -> Histogram {
         Histogram { r: vec![0; 256], g: vec![0; 256], b: vec![0; 256], luma: vec![0; 256], total: 0, hdr }
     }
 

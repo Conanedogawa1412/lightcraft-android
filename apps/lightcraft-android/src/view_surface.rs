@@ -27,6 +27,9 @@ pub(crate) struct SharedGpu {
     pub info: wgpu::AdapterInfo,
     /// `Ok`: the engine renders on this device; `Err`: why it renders elsewhere (its own device or the CPU).
     pub adopted: Result<(), String>,
+    /// The view's drawing, built as the app starts for the formats a phone's window takes, so the first picture
+    /// shown doesn't wait for a shader's compile.
+    warm: Vec<Pipeline>,
 }
 
 static SHARED: OnceLock<Result<SharedGpu, String>> = OnceLock::new();
@@ -101,7 +104,8 @@ fn create() -> Result<SharedGpu, String> {
     if let Err(why) = &adopted {
         log::warn!("view: the engine renders elsewhere ({why}); frames are uploaded");
     }
-    Ok(SharedGpu { instance, adapter, device, queue, info, adopted })
+    let warm = [wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Rgba8UnormSrgb].map(|f| build_pipeline(&device, f)).into();
+    Ok(SharedGpu { instance, adapter, device, queue, info, adopted, warm })
 }
 
 /// How the editor shows the photo: as Compose places its image (fitted, centred), zoomed about the
@@ -151,6 +155,7 @@ enum Target {
     Offscreen(wgpu::Texture),
 }
 
+#[derive(Clone)]
 struct Pipeline {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
@@ -269,7 +274,7 @@ impl Presenter {
         }
         let decode = format.is_srgb();
         if self.pipeline.as_ref().is_none_or(|p| p.format != format) {
-            self.pipeline = Some(build_pipeline(&gpu.device, format));
+            self.pipeline = Some(gpu.warm.iter().find(|p| p.format == format).cloned().unwrap_or_else(|| build_pipeline(&gpu.device, format)));
         }
         self.attached = Some(Attached { target: Target::Window { surface, _window: window }, config, decode });
         self.presented = 0;
@@ -303,7 +308,7 @@ impl Presenter {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         if self.pipeline.as_ref().is_none_or(|p| p.format != format) {
-            self.pipeline = Some(build_pipeline(&gpu.device, format));
+            self.pipeline = Some(gpu.warm.iter().find(|p| p.format == format).cloned().unwrap_or_else(|| build_pipeline(&gpu.device, format)));
         }
         self.attached = Some(Attached { target: Target::Offscreen(texture), config, decode: false });
         self.presented = 0;

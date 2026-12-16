@@ -54,7 +54,7 @@ fn every_picture_shown_follows_the_slider() {
         assert!(pv.presented, "draft at {v} reached the window: {:?}", pv.failure);
         let shown = s.read_view_presented().unwrap();
         let m = mean(&shown);
-        println!("draft exposure {v}: {m:.1} (direct {}, {}×{})", pv.direct, pv.width, pv.height);
+        println!("draft exposure {v}: {m:.1} (direct {}, {}×{}, engine {:.2} ms, draw {:.2} ms)", pv.direct, pv.width, pv.height, pv.engine_ms, pv.present_ms);
         assert_ne!(shown.data, last.data, "the picture on screen changed at exposure {v}");
         assert!(m > last_mean, "brighter at exposure {v}: {m:.1} after {last_mean:.1}");
         (last, last_mean) = (shown, m);

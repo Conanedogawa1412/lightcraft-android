@@ -849,7 +849,8 @@ pub fn render(
         return rendered.map(Output::Image);
     }
     if display && can_display(gpu, &plan, req) {
-        return to_texture(&mut cx, &out, w, h).map(|(frame, histogram)| Output::Display { frame, histogram });
+        return to_texture(&mut cx, &out, w, h, req.quality == lightcraft_pipeline::Quality::Draft)
+            .map(|(frame, histogram)| Output::Display { frame, histogram });
     }
     // the alpha a mask overlay shows: copied out before the readback below submits
     let overlay_mask = req.overlay.mask(s).map(|m| {
@@ -963,23 +964,12 @@ fn read_deep(cx: &mut Cx<'_>, out: &Buf, plan: &Plan<'_>, req: &RenderRequest) -
 /// The finished output `out` (`w × h` packed RGBA8) as a texture on the device, with its
 /// histogram; the same checks as a readback (every pixel written, not entirely black), done on
 /// the device: only the histogram and a pixel count come back.
-fn to_texture(cx: &mut Cx<'_>, out: &Buf, w: usize, h: usize) -> Option<(DisplayFrame, Histogram)> {
-    let n = w * h;
-    let unwritten = cx.zeroed(1);
-    cx.run("unwritten", &[n as u32], &[Some(out), None, Some(&unwritten)], groups1(n));
-    let histogram = histogram(cx, out, w, (0, 0, w, h));
-    let left = cx.read::<u32>(&unwritten, 1).first().copied().unwrap_or(0);
-    if crate::ctx::failed() {
-        return None;
-    }
-    if left > 0 {
-        fail(FailKind::Fatal, format!("the GPU returned an incomplete image ({left} of {n} pixels unwritten)"));
-        return None;
-    }
-    if n >= 4096 && [&histogram.r, &histogram.g, &histogram.b].iter().all(|c| c.first() == Some(&histogram.total)) {
-        fail(FailKind::Blank, "the GPU result is entirely black; rendering it on the CPU to be sure".into());
-        return None;
-    }
+///
+/// A draft (a slider's drag) reads nothing back: no wait on the GPU while the finger moves, the CPU
+/// readies the next frame while the GPU draws this one. Its histogram is empty (the view keeps the
+/// last one) and the full render on release makes the checks.
+fn to_texture(cx: &mut Cx<'_>, out: &Buf, w: usize, h: usize, draft: bool) -> Option<(DisplayFrame, Histogram)> {
+    let histogram = if draft { Histogram::empty(None) } else { checked_histogram(cx, out, w, h)? };
     // texture copies take rows of a multiple of 256 bytes: pad them unless they already are
     let stride = w.next_multiple_of(64);
     let padded = (stride != w).then(|| {
@@ -1004,6 +994,28 @@ fn to_texture(cx: &mut Cx<'_>, out: &Buf, w: usize, h: usize) -> Option<(Display
         return None;
     }
     Some((DisplayFrame { texture, width: w, height: h }, histogram))
+}
+
+/// `out`'s histogram, once the device has checked every pixel was written and the picture isn't
+/// entirely black (`None`, failed: the CPU renders it instead).
+fn checked_histogram(cx: &mut Cx<'_>, out: &Buf, w: usize, h: usize) -> Option<Histogram> {
+    let n = w * h;
+    let unwritten = cx.zeroed(1);
+    cx.run("unwritten", &[n as u32], &[Some(out), None, Some(&unwritten)], groups1(n));
+    let histogram = histogram(cx, out, w, (0, 0, w, h));
+    let left = cx.read::<u32>(&unwritten, 1).first().copied().unwrap_or(0);
+    if crate::ctx::failed() {
+        return None;
+    }
+    if left > 0 {
+        fail(FailKind::Fatal, format!("the GPU returned an incomplete image ({left} of {n} pixels unwritten)"));
+        return None;
+    }
+    if n >= 4096 && [&histogram.r, &histogram.g, &histogram.b].iter().all(|c| c.first() == Some(&histogram.total)) {
+        fail(FailKind::Blank, "the GPU result is entirely black; rendering it on the CPU to be sure".into());
+        return None;
+    }
+    Some(histogram)
 }
 
 /// Pixels whose alpha is not 255 (cheap: no early exit, so it vectorizes).

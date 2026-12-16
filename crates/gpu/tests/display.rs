@@ -62,7 +62,12 @@ fn display_renders_match_readback_renders() {
                 assert_eq!((frame.width, frame.height), (pixels.image.width, pixels.image.height));
                 let shown = lightcraft_gpu::read_texture(&device, &queue, &frame.texture, frame.width, frame.height).expect("readback");
                 assert!(shown.data == pixels.image.data, "{w}×{h}: the texture holds the readback's pixels");
-                assert_eq!(histogram, pixels.histogram);
+                if quality == Quality::Draft {
+                    // (a drag's draft reads nothing back: no histogram)
+                    assert_eq!(histogram.total, 0);
+                } else {
+                    assert_eq!(histogram, pixels.histogram);
+                }
             }
             Output::Image(_) => panic!("{w}×{h}: expected a texture"),
         }
