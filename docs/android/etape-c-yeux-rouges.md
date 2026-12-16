@@ -55,9 +55,10 @@ deux corrections légères sur des yeux naturellement rougeâtres. Les images de
 
 ## Vie privée
 
-- Points du visage et des yeux : en mémoire pendant la commande uniquement ; jamais écrits dans un fichier, un
-  cache, le journal (aucun appel de journalisation dans ce code) ni dans les métadonnées. Seuls les pixels de la
-  dernière image de travail restent en cache mémoire.
+- Points du visage et des yeux : en mémoire uniquement ; jamais écrits dans un fichier, un cache sur disque, le
+  journal (aucun appel de journalisation dans ce code) ni dans les métadonnées. Depuis la 1.0.1, les visages de
+  la photo ouverte sont cherchés une fois, en arrière-plan dès son affichage, et gardés en mémoire pour cette
+  photo seulement (remplacés à la photo suivante) ; les pixels de la dernière image de travail aussi.
 - Le XMP exporté ne contient que les métadonnées de la photo (`write_xmp(meta, None)`), jamais les réglages.
 - Manifest fusionné : aucune autorisation réseau ; le receiver ajouté par AndroidX (`ProfileInstallReceiver`) est
   retiré. Composants restants : l'activité, le `FileProvider` de l'appli (appareil photo) et
