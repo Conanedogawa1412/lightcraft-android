@@ -351,6 +351,13 @@ pub struct PresentedView {
     pub engine_ms: f32,
     pub upload_ms: f32,
     pub present_ms: f32,
+    /// The picture reached the window (`queue.present` done); `false`: the window gave none (see
+    /// `failure`), the app shows this render another way.
+    pub presented: bool,
+    /// Pictures handed to the window since it was attached.
+    pub frames_presented: u64,
+    /// Why nothing reached the window (`None` when it did).
+    pub failure: Option<String>,
 }
 
 /// Which chip does what: the renderer, the screen's drawing and the AI models (with the reason when it is the CPU).
@@ -490,6 +497,20 @@ struct ViewStages {
 }
 
 impl MobileSession {
+    /// The view drawn into a `width × height` texture instead of a window (`LIGHTCRAFT_VIEW_HEADLESS=1`): for
+    /// the host tests of the live preview.
+    #[doc(hidden)]
+    pub fn attach_view_offscreen(&self, width: u32, height: u32) -> Result<String, MobileError> {
+        let _ = view_surface::shared();
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).attach_offscreen(width, height).map_err(MobileError::Render)
+    }
+
+    /// What the last present put on the offscreen view ([`Self::attach_view_offscreen`]).
+    #[doc(hidden)]
+    pub fn read_view_presented(&self) -> Option<lightcraft_raster::Rgba8> {
+        self.presenter.lock().unwrap_or_else(PoisonError::into_inner).read_presented()
+    }
+
     fn wrap(session: Session) -> Self {
         MobileSession { session: Mutex::new(session), view_stages: Mutex::new(None), edit_floor: Mutex::new(None), presenter: Mutex::default() }
     }
@@ -1208,7 +1229,9 @@ impl MobileSession {
             }
         };
         p.photo = id;
-        let timing = p.present().unwrap_or_default();
+        let shown = p.present();
+        let (presented, frames_presented, failure) = (shown.is_some(), p.presented, p.last_failure.clone());
+        let timing = shown.unwrap_or_default();
         let hg = rendered.histogram;
         Ok(Some(PresentedView {
             photo: id,
@@ -1220,6 +1243,9 @@ impl MobileSession {
             engine_ms,
             upload_ms: timing.upload_ms,
             present_ms: timing.present_ms,
+            presented,
+            frames_presented,
+            failure,
         }))
     }
 

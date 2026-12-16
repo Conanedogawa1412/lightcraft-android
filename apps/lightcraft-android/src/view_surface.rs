@@ -31,10 +31,21 @@ pub(crate) struct SharedGpu {
 
 static SHARED: OnceLock<Result<SharedGpu, String>> = OnceLock::new();
 
+/// `LIGHTCRAFT_VIEW_HEADLESS=1`: the view's device exists off Android too, drawing into a texture instead of a
+/// window ([`Presenter::attach_offscreen`]): for the host tests of the live preview (with
+/// `LIGHTCRAFT_GPU_ALLOW_SOFTWARE=1`, on Mesa lavapipe). The app never sets it.
+fn headless() -> bool {
+    std::env::var("LIGHTCRAFT_VIEW_HEADLESS").is_ok_and(|v| v == "1")
+}
+
+fn software_allowed() -> bool {
+    std::env::var("LIGHTCRAFT_GPU_ALLOW_SOFTWARE").is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+}
+
 /// Create the shared device on a background thread (Android only). Until it is ready (and the
 /// engine's kernels are built on it) renders take the CPU path, never waiting.
 pub(crate) fn start() {
-    if !cfg!(target_os = "android") || lightcraft_gpu::env_off_reason().is_some() || SHARED.get().is_some() {
+    if !(cfg!(target_os = "android") || headless()) || lightcraft_gpu::env_off_reason().is_some() || SHARED.get().is_some() {
         return;
     }
     lightcraft_gpu::set_window_device_pending(true);
@@ -48,7 +59,7 @@ pub(crate) fn start() {
 
 /// The shared device (created on first call; `None` without a usable GPU).
 pub(crate) fn shared() -> Option<&'static SharedGpu> {
-    if !cfg!(target_os = "android") {
+    if !(cfg!(target_os = "android") || headless()) {
         return None;
     }
     SHARED
@@ -77,7 +88,7 @@ fn create() -> Result<SharedGpu, String> {
     let instance = wgpu::Instance::new(desc);
     let adapter = lightcraft_gpu::backend::pick_adapter(&instance, backends)?;
     let info = adapter.get_info();
-    if info.device_type == wgpu::DeviceType::Cpu {
+    if info.device_type == wgpu::DeviceType::Cpu && !software_allowed() {
         return Err(format!("software adapter ({}) skipped", info.name));
     }
     let limits = adapter.limits();
@@ -126,11 +137,18 @@ struct Slot {
 
 /// The surface and the window it draws into (declared in this order: the surface is dropped first).
 struct Attached {
-    surface: wgpu::Surface<'static>,
+    target: Target,
     config: wgpu::SurfaceConfiguration,
     /// The swap chain stores sRGB-encoded values only through an sRGB format: decode in the shader.
     decode: bool,
-    _window: lightcraft_android_surface::NativeWindow,
+}
+
+/// Where the view is drawn.
+enum Target {
+    /// The screen: the `TextureView`'s window.
+    Window { surface: wgpu::Surface<'static>, _window: lightcraft_android_surface::NativeWindow },
+    /// A texture (the host tests): what would be on screen, read back with [`Presenter::read_presented`].
+    Offscreen(wgpu::Texture),
 }
 
 struct Pipeline {
@@ -158,6 +176,10 @@ pub(crate) struct Presenter {
     /// The photo the "after" slot shows (for a snapshot).
     pub photo: u64,
     pub last_upload_ms: f32,
+    /// Pictures handed to the screen since the surface was attached (`queue.present` done).
+    pub presented: u64,
+    /// Why the last [`Presenter::present`] drew nothing (`None`: it drew).
+    pub last_failure: Option<String>,
 }
 
 const SHADER: &str = r#"
@@ -249,8 +271,51 @@ impl Presenter {
         if self.pipeline.as_ref().is_none_or(|p| p.format != format) {
             self.pipeline = Some(build_pipeline(&gpu.device, format));
         }
-        self.attached = Some(Attached { surface, config, decode, _window: window });
+        self.attached = Some(Attached { target: Target::Window { surface, _window: window }, config, decode });
+        self.presented = 0;
         Ok(describe(gpu))
+    }
+
+    /// Draw into a `width × height` texture instead of a window (the host tests).
+    pub fn attach_offscreen(&mut self, width: u32, height: u32) -> Result<String, String> {
+        self.detach();
+        let gpu = shared().ok_or_else(|| shared_error().unwrap_or_else(|| "no GPU".into()))?;
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("lightcraft offscreen view"),
+            size: wgpu::Extent3d { width: width.max(1), height: height.max(1), depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width: width.max(1),
+            height: height.max(1),
+            present_mode: wgpu::PresentMode::Fifo,
+            desired_maximum_frame_latency: 2,
+            alpha_mode: wgpu::CompositeAlphaMode::Auto,
+            view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        if self.pipeline.as_ref().is_none_or(|p| p.format != format) {
+            self.pipeline = Some(build_pipeline(&gpu.device, format));
+        }
+        self.attached = Some(Attached { target: Target::Offscreen(texture), config, decode: false });
+        self.presented = 0;
+        Ok(describe(gpu))
+    }
+
+    /// What the last present put on the (offscreen) screen, as pixels. `None`: drawing into a window.
+    pub fn read_presented(&self) -> Option<lightcraft_raster::Rgba8> {
+        let gpu = shared()?;
+        let a = self.attached.as_ref()?;
+        let Target::Offscreen(t) = &a.target else { return None };
+        lightcraft_gpu::read_texture(&gpu.device, &gpu.queue, t, a.config.width as usize, a.config.height as usize).ok()
     }
 
     pub fn resize(&mut self, width: u32, height: u32) {
@@ -262,8 +327,9 @@ impl Presenter {
         {
             a.config.width = width;
             a.config.height = height;
+            let Target::Window { surface, .. } = &a.target else { return };
             let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-            a.surface.configure(&gpu.device, &a.config);
+            surface.configure(&gpu.device, &a.config);
             if let Some(e) = pollster::block_on(scope.pop()) {
                 log::warn!("view: resize refused ({e})");
             }
@@ -343,24 +409,42 @@ impl Presenter {
         let shown = self.draw(gpu);
         if let Some(e) = pollster::block_on(scope.pop()) {
             log::warn!("view: drawing refused ({e})");
+            self.last_failure = Some(format!("drawing refused: {e}"));
             return None;
         }
-        shown
+        match &shown {
+            Ok(t) => {
+                self.presented += 1;
+                self.last_failure = None;
+                Some(*t)
+            }
+            Err(why) => {
+                self.last_failure = Some(why.clone());
+                None
+            }
+        }
     }
 
-    fn draw(&mut self, gpu: &SharedGpu) -> Option<PresentTiming> {
+    fn draw(&mut self, gpu: &SharedGpu) -> Result<PresentTiming, String> {
         let started = Instant::now();
-        let (attached, pipeline, after) = (self.attached.as_mut()?, self.pipeline.as_ref()?, self.after.as_ref()?);
-        let frame = match attached.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
-                attached.surface.configure(&gpu.device, &attached.config);
-                match attached.surface.get_current_texture() {
-                    wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
-                    _ => return None,
+        let attached = self.attached.as_mut().ok_or("no surface attached")?;
+        let pipeline = self.pipeline.as_ref().ok_or("no pipeline")?;
+        let after = self.after.as_ref().ok_or("no picture yet")?;
+        // the window's next picture, or the offscreen texture
+        let frame = match &attached.target {
+            Target::Window { surface, .. } => Some(match surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+                wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                    // (the window changed: rotation, back from the background) configured again
+                    surface.configure(&gpu.device, &attached.config);
+                    match surface.get_current_texture() {
+                        wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+                        other => return Err(format!("no picture from the window after configuring it again ({})", surface_state(&other))),
+                    }
                 }
-            }
-            _ => return None,
+                other => return Err(format!("no picture from the window ({})", surface_state(&other))),
+            }),
+            Target::Offscreen(_) => None,
         };
         let (sw, sh) = (attached.config.width as f32, attached.config.height as f32);
         let t = self.transform;
@@ -408,7 +492,11 @@ impl Presenter {
                 wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::TextureView(before_view.as_ref().unwrap_or(&after_view)) },
             ],
         });
-        let target = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let target = match (&frame, &attached.target) {
+            (Some(f), _) => f.texture.create_view(&wgpu::TextureViewDescriptor::default()),
+            (None, Target::Offscreen(t)) => t.create_view(&wgpu::TextureViewDescriptor::default()),
+            (None, Target::Window { .. }) => return Err("no picture from the window".into()),
+        };
         let mut enc = gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("view") });
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -429,8 +517,10 @@ impl Presenter {
             pass.draw(0..3, 0..1);
         }
         gpu.queue.submit([enc.finish()]);
-        gpu.queue.present(frame);
-        Some(PresentTiming { upload_ms: std::mem::take(&mut self.last_upload_ms), present_ms: started.elapsed().as_secs_f32() * 1e3 })
+        if let Some(frame) = frame {
+            gpu.queue.present(frame);
+        }
+        Ok(PresentTiming { upload_ms: std::mem::take(&mut self.last_upload_ms), present_ms: started.elapsed().as_secs_f32() * 1e3 })
     }
 
     /// The "after" picture's pixels (read back once a gesture is over, for the tools that look at
@@ -511,4 +601,16 @@ fn build_pipeline(device: &wgpu::Device, format: wgpu::TextureFormat) -> Pipelin
         mapped_at_creation: false,
     });
     Pipeline { pipeline, layout, sampler, uniforms, format }
+}
+
+/// A window's answer that gave no picture, for the render timings.
+fn surface_state(s: &wgpu::CurrentSurfaceTexture) -> &'static str {
+    match s {
+        wgpu::CurrentSurfaceTexture::Success(_) | wgpu::CurrentSurfaceTexture::Suboptimal(_) => "ready",
+        wgpu::CurrentSurfaceTexture::Timeout => "timed out",
+        wgpu::CurrentSurfaceTexture::Occluded => "hidden",
+        wgpu::CurrentSurfaceTexture::Outdated => "outdated",
+        wgpu::CurrentSurfaceTexture::Lost => "lost",
+        _ => "unavailable",
+    }
 }
