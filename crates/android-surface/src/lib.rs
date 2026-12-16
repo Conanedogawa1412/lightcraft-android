@@ -119,3 +119,37 @@ impl NativeWindow {
 pub fn take(_handle: i64) -> Option<NativeWindow> {
     None
 }
+
+/// Keep thread `tid` of this process (0: the calling thread) on `cores`. `false`: refused, or not on Linux.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub fn set_affinity(tid: i32, cores: &[u32]) -> bool {
+    // SAFETY: a zeroed cpu_set_t is a valid empty set; CPU_SET only writes inside it for core numbers below
+    // CPU_SETSIZE (checked); sched_setaffinity reads `size_of::<cpu_set_t>()` bytes of it.
+    #[allow(clippy::unnecessary_cast)] // CPU_SETSIZE is an int on glibc, a usize on bionic
+    unsafe {
+        let mut set: libc::cpu_set_t = std::mem::zeroed();
+        for &c in cores {
+            if (c as usize) < libc::CPU_SETSIZE as usize {
+                libc::CPU_SET(c as usize, &mut set);
+            }
+        }
+        libc::sched_setaffinity(tid, std::mem::size_of::<libc::cpu_set_t>(), &set) == 0
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+pub fn set_affinity(_tid: i32, _cores: &[u32]) -> bool {
+    false
+}
+
+/// The calling thread's id (Linux), as the performance hint session and `set_affinity` take it.
+#[cfg(any(target_os = "android", target_os = "linux"))]
+pub fn current_tid() -> i32 {
+    // SAFETY: gettid has no preconditions.
+    unsafe { libc::gettid() }
+}
+
+#[cfg(not(any(target_os = "android", target_os = "linux")))]
+pub fn current_tid() -> i32 {
+    0
+}

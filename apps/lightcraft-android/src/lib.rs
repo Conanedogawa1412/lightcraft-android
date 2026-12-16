@@ -461,6 +461,25 @@ pub struct ImportReport {
 }
 
 /// The engine version (`0.4.0`).
+/// The cores by role (fast / efficient) and the engine's compute threads (for the performance hint session).
+#[uniffi::export]
+pub fn cpu_roles() -> cpu_roles::CpuRoles {
+    cpu_roles::roles()
+}
+
+/// Keep thread `tid` (`android.os.Process.myTid()` of a thread of the app) on the efficient cores (`efficient`) or
+/// on the fast ones. `false`: not done.
+#[uniffi::export]
+pub fn pin_thread(tid: i32, efficient: bool) -> bool {
+    cpu_roles::pin_thread(tid, efficient)
+}
+
+/// Start the engine's compute pool on the fast cores (before any image work; once).
+#[uniffi::export]
+pub fn start_compute_pool() {
+    cpu_roles::start_compute_pool();
+}
+
 #[uniffi::export]
 pub fn engine_version() -> String {
     env!("CARGO_PKG_VERSION").into()
@@ -567,6 +586,8 @@ impl MobileSession {
             return Err(MobileError::Library(format!("the library folder must be an absolute path, not `{dir}`")));
         }
         // the phone's own time for imports, edits and versions (the engine's default is a fixed test date)
+        // the compute pool on the fast cores, before any image work
+        cpu_roles::start_compute_pool();
         let mut s = Session::new().with_fs().with_system_clock();
         s.open_library(&dir, seed_demo).map_err(|e| MobileError::Library(e.to_string()))?;
         // the GPU device the view is drawn with, handed to the engine's renderer (in the background)
@@ -1712,6 +1733,7 @@ fn mime_type(file_name: &str) -> &'static str {
     }
 }
 
+mod cpu_roles;
 #[cfg(test)]
 mod tests;
 mod view_surface;

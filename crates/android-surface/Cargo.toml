@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 lightcraft-gpu = { workspace = true }
 log = { workspace = true }
+# thread ids and core affinity (the compute pool on the fast cores, files on the efficient ones)
+libc = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { version = "0.21", default-features = false }

@@ -2234,6 +2234,7 @@ dependencies = [
  "lightcraft-raw",
  "log",
  "pollster",
+ "rayon",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -2252,6 +2253,7 @@ name = "lightcraft-android-surface"
 version = "0.20.0"
 dependencies = [
  "jni",
+ "libc",
  "lightcraft-gpu",
  "log",
  "ndk-sys",
