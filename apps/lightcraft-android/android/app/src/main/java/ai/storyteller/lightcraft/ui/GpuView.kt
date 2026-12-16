@@ -1,45 +1,57 @@
 package ai.storyteller.lightcraft.ui
 
-import android.graphics.SurfaceTexture
-import android.view.Surface
-import android.view.TextureView
+import android.graphics.PixelFormat
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
 /**
- * Where the GPU draws the editor's photo itself: a [TextureView] whose window the engine renders
+ * Where the GPU draws the editor's photo itself: a [SurfaceView] whose window the engine renders
  * into (wgpu, Vulkan), so a slider drag or a pinch never goes through a bitmap or a recomposition.
- * Hidden ([visible] false) until a picture of the open photo has been drawn into it. A
- * [TextureView] rather than a `SurfaceView`: it is clipped, layered and moved as any view is, so
- * the bars and overlays over the photo stay exactly where they are.
+ *
+ * A [SurfaceView] (1.0.1) rather than the `TextureView` of 1.0.0: the system composes its pictures
+ * straight to the screen, whatever the app's main thread does. A `TextureView` hands its buffers
+ * back only when the main thread draws it again, so the GPU could run out of buffers to draw into
+ * and the photo stayed as it was until it was opened again. The surface lies under the app's
+ * window: whatever the editor draws over the photo (bars, the comparison's line, Compose's picture
+ * until the GPU has drawn one) stays over it.
  */
 @Composable
-fun GpuView(vm: AppViewModel, visible: Boolean, modifier: Modifier) {
+fun GpuView(vm: AppViewModel, modifier: Modifier) {
     AndroidView(
         factory = { context ->
-            TextureView(context).apply {
-                isOpaque = false
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-                        val surface = Surface(texture)
-                        vm.attachViewSurface(surface, width, height)
-                        // (the native window keeps its own reference)
-                        surface.release()
-                    }
+            SurfaceView(context).apply {
+                holder.setFormat(PixelFormat.RGBA_8888)
+                holder.addCallback(
+                    object : SurfaceHolder.Callback {
+                        /** Handed to the engine (sizes then go to [AppViewModel.resizeViewSurface]). */
+                        var attached = false
 
-                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = vm.resizeViewSurface(width, height)
+                        override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
-                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-                        vm.detachViewSurface()
-                        return true
-                    }
+                        // (always called after surfaceCreated, with the surface's size)
+                        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                            if (width <= 0 || height <= 0) return
+                            if (!attached) {
+                                attached = true
+                                // (the native window keeps its own reference: the holder's surface is not released here)
+                                vm.attachViewSurface(holder.surface, width, height)
+                            } else {
+                                vm.resizeViewSurface(width, height)
+                            }
+                        }
 
-                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
-                }
+                        // returns once nothing draws into it any more, as the system asks
+                        override fun surfaceDestroyed(holder: SurfaceHolder) {
+                            attached = false
+                            vm.detachViewSurface()
+                        }
+                    },
+                )
             }
         },
-        update = { it.alpha = if (visible) 1f else 0f },
         modifier = modifier,
     )
 }

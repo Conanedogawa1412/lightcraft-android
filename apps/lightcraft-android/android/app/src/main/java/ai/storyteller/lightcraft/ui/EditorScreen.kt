@@ -1519,8 +1519,10 @@ private fun PhotoView(vm: AppViewModel, ed: EditorState, modifier: Modifier, sid
         } else if (image != null) {
             // the GPU draws the photo itself into its window (zoom, move and swipe included); Compose's
             // image only until it has, or when there is no GPU
-            GpuView(vm, visible = ed.onSurface, modifier = Modifier.fillMaxSize())
+            if (vm.gpuPreview) GpuView(vm, modifier = Modifier.fillMaxSize())
             if (!ed.onSurface) {
+                // over the GPU's surface (under the window), the editor's ground: never an older picture of it
+                if (vm.gpuPreview) Box(Modifier.fillMaxSize().background(Lc.canvas))
                 Image(
                     image,
                     contentDescription = ed.info.fileName,
@@ -1965,6 +1967,13 @@ private fun RenderStatsView(vm: AppViewModel, ed: EditorState, modifier: Modifie
             add(tr(R.string.stats_fps, "${st.fps}", "${st.draftBudget / 1000}"))
         }
         ed.openMs?.let { add(tr(R.string.stats_open, "$it")) }
+        // how the photo reaches the screen, and the proof it does: the pictures shown and the value the last one had
+        val fallback = vm.previewFallback
+        add(
+            if (fallback != null) tr(R.string.stats_preview_auto, fallback)
+            else tr(R.string.stats_preview, tr(if (vm.previewMode == "gpu") R.string.preview_gpu else R.string.preview_compat)),
+        )
+        if (st != null) add(tr(R.string.stats_shown, "${st.framesShown}", st.shownValue ?: "—"))
         val chips = vm.chipUse
         if (chips != null) {
             add(tr(R.string.stats_chip_render, chips.render))

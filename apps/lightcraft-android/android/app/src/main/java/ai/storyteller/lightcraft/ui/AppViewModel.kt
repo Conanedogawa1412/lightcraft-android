@@ -29,6 +29,8 @@ import ai.storyteller.lightcraft.core.PresentedView
 import ai.storyteller.lightcraft.engine.NativeSurface
 import android.view.Choreographer
 import android.view.Surface
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import ai.storyteller.lightcraft.core.engineVersion
@@ -92,6 +94,12 @@ private const val DRAFT_TARGET_MS = 12f
 private const val DRAFT_PIXELS_MAX_GPU = 4_000_000f
 private const val DRAFT_TARGET_GPU_MS = 7f
 
+/** A picture asked for and not on screen this long after (ms): the GPU view is given up for Compatibility. */
+private const val PRESENT_DEADLINE_MS = 2000L
+
+/** Pictures in a row the GPU could not put on screen before the view is given up for Compatibility. */
+private const val PRESENT_FAILURES_MAX = 3
+
 /** One render's timings, as the editor's render timings show them (Preferences › Show render timings). */
 class RenderStats(
     val draft: Boolean,
@@ -110,6 +118,10 @@ class RenderStats(
     val presentMs: Float? = null,
     /** The render stayed on the GPU from start to screen. */
     val direct: Boolean = false,
+    /** Pictures really put on screen: by the GPU since its surface came (GPU direct), or bitmaps shown (Compatibility). */
+    val framesShown: Long = 0,
+    /** The slider and value the picture on screen was rendered with (null: no slider moved yet). */
+    val shownValue: String? = null,
 )
 
 /** A snackbar message, with an optional action. */
@@ -718,7 +730,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val looks = BitmapCache(32 shl 20)
     val messages = Channel<UiMessage>(Channel.BUFFERED)
 
-    private data class ViewRequest(val photo: ULong, val width: Int, val height: Int, val draft: Boolean, val before: Boolean, val crop: Boolean, val mask: MaskOverlay?, val seq: Long)
+    private data class ViewRequest(val photo: ULong, val width: Int, val height: Int, val draft: Boolean, val before: Boolean, val crop: Boolean, val mask: MaskOverlay?, val seq: Long, val tag: String? = null)
 
     /** The part of the zoomed view to render sharp over [base] (see [ViewDetail]). */
     private class DetailRequest(val photo: ULong, val frame: IntSize, val window: IntRect, val before: Boolean, val mask: MaskOverlay?, val base: ImageBitmap)
@@ -773,6 +785,88 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- The GPU view: the engine's GPU draws the photo straight into [GpuView]'s window ----
 
+    /**
+     * How the editor's photo reaches the screen (Preferences › Preview display): `gpu`, the GPU draws it
+     * into its own surface ([GpuView]); `compat`, as bitmaps Compose draws, with the adaptive draft.
+     */
+    var previewMode by mutableStateOf(prefs.getString("previewMode", "gpu") ?: "gpu")
+        private set
+
+    /** Why GPU direct was given up for this run (no picture reached the screen): the view is then drawn as in Compatibility. */
+    var previewFallback by mutableStateOf<String?>(null)
+        private set
+
+    /** The editor's view is drawn by the GPU into [GpuView] (else as bitmaps). */
+    val gpuPreview: Boolean get() = previewMode == "gpu" && previewFallback == null
+
+    fun choosePreviewMode(mode: String) {
+        previewMode = mode
+        // choosing GPU direct again tries it again
+        previewFallback = null
+        missedFrames = 0
+        prefs.edit().putString("previewMode", mode).apply()
+        if (mode != "gpu") {
+            surfaceReady = false
+            editor?.onSurface = false
+        }
+        requestView()
+    }
+
+    /** Pictures put on screen: by the GPU since its surface came, or bitmaps shown. */
+    private var framesShown = 0L
+    private var bitmapsShown = 0L
+
+    /** The slider and value of the latest change, given to the requests for pictures (render timings). */
+    private var viewTag: String? = null
+
+    /** The last request whose picture reached the screen (either way), and the pictures the GPU could not show in a row. */
+    private var lastShownSeq = -1L
+    private var missedFrames = 0
+
+    /** When the render under way started (elapsed ms; null: none), so a slow render is not taken for a stuck screen. */
+    private var renderingSince: Long? = null
+    private var presentDeadline: Job? = null
+
+    /**
+     * Into the GPU's surface, the picture asked for as request [seq] must be on screen within
+     * [PRESENT_DEADLINE_MS]; if not (and no render is merely slow), the view goes to Compatibility.
+     */
+    private fun armPresentDeadline(seq: Long) {
+        if (!surfaceReady || !gpuPreview || presentDeadline?.isActive == true) return
+        presentDeadline = viewModelScope.launch {
+            delay(PRESENT_DEADLINE_MS)
+            while (surfaceReady && gpuPreview && lastShownSeq < seq) {
+                val since = renderingSince
+                val now = android.os.SystemClock.elapsedRealtime()
+                // a render still under way (a first open, a big raw): its picture is coming, up to 3 deadlines
+                if (since != null && now - since < PRESENT_DEADLINE_MS * 3) {
+                    delay(100)
+                    continue
+                }
+                fallBackToCompat(tr(R.string.preview_no_frame))
+                break
+            }
+        }
+    }
+
+    /** GPU direct showed nothing: the view is drawn as bitmaps from now on (this run), and the render timings say why. */
+    private fun fallBackToCompat(reason: String) {
+        if (previewFallback != null) return
+        previewFallback = reason
+        android.util.Log.w("LightCraft", "view: Compatibility from now on ($reason)")
+        // (GpuView leaves the editor, its surface is detached)
+        surfaceReady = false
+        editor?.onSurface = false
+        lastRenderedSeq = -1
+        requestView()
+    }
+
+    /** The GPU drew [req]'s picture but could not put it on screen ([failure]): shown as a bitmap instead; three in a row, Compatibility. */
+    private fun noteMissedFrame(failure: String?) {
+        android.util.Log.w("LightCraft", "view: a picture missed the screen (${failure ?: "?"})")
+        if (++missedFrames >= PRESENT_FAILURES_MAX) fallBackToCompat(failure ?: tr(R.string.preview_no_frame))
+    }
+
     /** Views are drawn into the GPU's surface (false: into bitmaps Compose draws). Main thread. */
     private var surfaceReady = false
 
@@ -791,6 +885,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** [GpuView]'s surface is there ([surface]'s window, [width] × [height] px): draw into it from now on. */
     fun attachViewSurface(surface: Surface, width: Int, height: Int) {
         val e = engine ?: return
+        if (!gpuPreview) return
         val handle = runCatching { NativeSurface.attach(surface) }.getOrDefault(0L)
         if (handle == 0L) return
         val gen = ++surfaceGen
@@ -804,7 +899,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             attached
                 .onSuccess {
+                    if (!gpuPreview) {
+                        withContext(Dispatchers.IO) { runCatching { e.session.detachViewSurface() } }
+                        return@onSuccess
+                    }
                     surfaceReady = true
+                    missedFrames = 0
                     viewTransforms.value?.let { t -> withContext(e.viewRenders) { runCatching { e.session.setViewTransform(t) } } }
                     requestView()
                     editor?.let { if (it.compare) refreshBefore(it) }
@@ -868,12 +968,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             runCatching { e.session.presentView(req.photo, req.width.toUInt(), req.height.toUInt(), req.draft, req.before, req.mask) }
         }
         val pv = shown.getOrNull()
-        if (pv == null) {
-            // (no surface, or it failed there: the bitmap path tries)
+        if (pv == null || !pv.presented) {
+            // (no surface, or the picture could not be put on screen: the bitmap path shows it, never a
+            // frozen picture; a GPU that keeps failing is given up)
+            if (pv != null && editor === ed) noteMissedFrame(pv.failure)
             ed.rendering = false
             return false
         }
         if (editor !== ed) return true
+        missedFrames = 0
+        framesShown = pv.framesPresented.toLong()
+        lastShownSeq = req.seq
         ed.onSurface = true
         ed.histogram = pv.histogram
         ed.rendered = true
@@ -917,14 +1022,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         while (draftTimes.isNotEmpty() && now - draftTimes.first() > 1000) draftTimes.removeFirst()
         if (!showRenderStats) return
-        val stats = RenderStats(req.draft, width, height, engineMs, bitmapMs, draftTimes.size, draftPixels.toInt(), shown?.uploadMs, shown?.presentMs, shown?.direct == true)
+        val stats = RenderStats(
+            req.draft, width, height, engineMs, bitmapMs, draftTimes.size, draftPixels.toInt(), shown?.uploadMs, shown?.presentMs, shown?.direct == true,
+            if (shown != null) framesShown else bitmapsShown, req.tag,
+        )
         renderStats = stats
         if (!req.draft) refreshBackend()
         android.util.Log.i(
             "LightCraftPerf",
             "${if (req.draft) "draft" else "full"} ${width}x$height engine ${"%.1f".format(engineMs)} ms " +
                 (if (shown != null) "upload ${"%.1f".format(shown.uploadMs)} ms present ${"%.1f".format(shown.presentMs)} ms direct ${shown.direct}" else "bitmap ${"%.1f".format(bitmapMs)} ms") +
-                " fps ${stats.fps} budget ${stats.draftBudget}",
+                " fps ${stats.fps} budget ${stats.draftBudget} shown ${stats.framesShown}",
         )
     }
 
@@ -2387,7 +2495,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         // Crop's Aspect shows the whole photo under its frame; its Geometry, the photo as it comes out
         // Guided Upright draws its guides on the photo as the crop tool shows it
         val cropView = ed.tool == MainTool.CROP && (ed.cropTab != "geometry" || ed.state?.upright == "guided")
-        viewRequests.value = ViewRequest(ed.photoId, w, h, draft, ed.showingBefore && ed.tool != MainTool.CROP, cropView, mask, ++requestSeq)
+        viewRequests.value = ViewRequest(ed.photoId, w, h, draft, ed.showingBefore && ed.tool != MainTool.CROP, cropView, mask, ++requestSeq, viewTag)
+        armPresentDeadline(requestSeq)
     }
 
     /**
@@ -2474,7 +2583,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             lastRenderedSeq = req.seq
             val ed = editor?.takeIf { it.photoId == req.photo } ?: return@collect
             if (obsolete(req)) return@collect
-            if (surfaceReady && !req.crop && presentView(e, ed, req)) return@collect
+            renderingSince = android.os.SystemClock.elapsedRealtime()
+            try {
+                renderView(e, ed, req)
+            } finally {
+                renderingSince = null
+            }
+        }
+    }
+
+    /** [req] on screen: drawn by the GPU into its surface, or else rendered into a bitmap Compose draws. */
+    private suspend fun renderView(e: Engine, ed: EditorState, req: ViewRequest) {
+        run {
+            if (surfaceReady && !req.crop && presentView(e, ed, req)) return
             ed.rendering = true
             var engineMs = 0f
             var bitmapMs = 0f
@@ -2501,7 +2622,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // (an obsolete draft is dropped: the newer request it gave way to is rendered next)
             if (editor === ed && result.isSuccess && result.getOrNull() == null) {
                 ed.rendering = false
-                return@collect
+                return
             }
             if (editor === ed) {
                 result
@@ -2510,6 +2631,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         ed.image = bitmap
                         // (drawn by Compose again: whatever the GPU drew is out of date)
                         ed.onSurface = false
+                        bitmapsShown++
+                        lastShownSeq = req.seq
                         noteRender(ed, req, bitmap.width, bitmap.height, engineMs, bitmapMs)
                         // zoomed in, the part on screen again, of this render (a draft's comes with the next)
                         if (!req.draft) requestDetail()
@@ -2520,6 +2643,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                         if (!req.draft && !req.before && !req.crop && ed.adjusting == null) prefetchNeighbours(e, ed, req.width, req.height)
                     }
                     .onFailure {
+                        // (not a screen that froze: the render failed, and says so)
+                        lastShownSeq = req.seq
                         takePendingCrop(ed, req.seq)
                         if (!req.draft) say(tr(R.string.msg_cant_show, ed.info.fileName, it.message.orEmpty()))
                     }
@@ -3882,6 +4007,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             .onSuccess { frame ->
                 if (editor !== ed) return@onSuccess
                 if (frame != null) ed.crop = frame
+                viewTag = "${control.label} ${"%.2f".format(step.value)}"
                 // the crop view doesn't change with the crop's angle; once the drag has ended, the
                 // full-quality render its end asks for is what's wanted, not one more draft
                 if (!step.straighten && ed.adjusting != null) requestView(draft = true)
@@ -3935,7 +4061,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 step.block(this)
             }
         }
-            .onSuccess { if (editor === ed && ed.adjusting != null) requestView(draft = true) }
+            .onSuccess {
+                viewTag = step.label
+                if (editor === ed && ed.adjusting != null) requestView(draft = true)
+            }
             .onFailure { say(it.message) }
     }
 

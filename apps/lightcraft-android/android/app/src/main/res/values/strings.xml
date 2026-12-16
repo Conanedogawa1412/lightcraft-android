@@ -1098,4 +1098,14 @@
     </plurals>
     <!-- Tools: HDR editing (highlights above white, Ultra HDR export) -->
     <string name="tool_hdr_edit">HDR edit</string>
+    <!-- Preview display (1.0.1) -->
+    <string name="pref_preview_mode">Preview display</string>
+    <string name="pref_preview_mode_note">GPU direct draws the photo straight to the screen. Use Compatibility if the photo doesn\'t follow the sliders.</string>
+    <string name="preview_gpu">GPU direct</string>
+    <string name="preview_compat">Compatibility</string>
+    <string name="preview_auto">Switched to Compatibility: %1$s</string>
+    <string name="preview_no_frame">no picture on screen within 2 s</string>
+    <string name="stats_preview">Preview: %1$s</string>
+    <string name="stats_preview_auto">Preview: Compatibility (auto, %1$s)</string>
+    <string name="stats_shown">On screen: %1$s pictures · last %2$s</string>
 </resources>

@@ -1118,4 +1118,14 @@
     </plurals>
     <!-- Tools: HDR editing (highlights above white, Ultra HDR export) -->
     <string name="tool_hdr_edit">Édition HDR</string>
+    <!-- Preview display (1.0.1) -->
+    <string name="pref_preview_mode">Affichage de l\'aperçu</string>
+    <string name="pref_preview_mode_note">GPU direct dessine la photo directement à l\'écran. Choisissez Compatibilité si la photo ne suit pas les curseurs.</string>
+    <string name="preview_gpu">GPU direct</string>
+    <string name="preview_compat">Compatibilité</string>
+    <string name="preview_auto">Passé en Compatibilité : %1$s</string>
+    <string name="preview_no_frame">aucune image affichée en 2 s</string>
+    <string name="stats_preview">Aperçu : %1$s</string>
+    <string name="stats_preview_auto">Aperçu : Compatibilité (auto, %1$s)</string>
+    <string name="stats_shown">À l\'écran : %1$s images · dernière %2$s</string>
 </resources>

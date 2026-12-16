@@ -201,6 +201,13 @@ fun PreferencesPage(vm: AppViewModel, onBack: () -> Unit) {
     DrawerPage(tr(R.string.preferences), onBack) {
         // the reference's rows that open pages come first
         PageGroup { PageRow(tr(R.string.photo_import_options), null) { sub = "import" } }
+        PageGroup {
+            PageHeading(tr(R.string.pref_preview_mode))
+            OptionRow(tr(R.string.preview_gpu), selected = vm.previewMode == "gpu") { vm.choosePreviewMode("gpu") }
+            OptionRow(tr(R.string.preview_compat), selected = vm.previewMode != "gpu") { vm.choosePreviewMode("compat") }
+            val note = vm.previewFallback?.let { tr(R.string.preview_auto, it) } ?: tr(R.string.pref_preview_mode_note)
+            Text(note, color = pageNote, fontFamily = Inter, fontSize = 13.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 13.7.dp, end = 12.7.dp, bottom = 12.dp))
+        }
         gpu?.let { on ->
             PageGroup {
                 PageHeading(tr(R.string.rendering))
