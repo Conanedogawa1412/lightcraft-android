@@ -255,6 +255,8 @@ android {
         targetSdk = 36
         versionCode = appVersionCode
         versionName = appVersion
+        // the instrumented tests (app/src/androidTest: the live preview on a phone or an emulator)
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters.addAll(rustAbis) }
         // the launcher icon: made from LIGHTCRAFT_ICON's picture when the build has one, else LightCraft's
         manifestPlaceholders["appIcon"] = if (appIconPicture != null) "@mipmap/ic_launcher_photo" else "@mipmap/ic_launcher"
@@ -366,4 +368,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.jna) { artifact { type = "aar" } }
     testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }
