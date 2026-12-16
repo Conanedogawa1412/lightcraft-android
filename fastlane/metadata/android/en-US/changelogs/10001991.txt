@@ -1,0 +1,3 @@
+* Live preview fixed: the photo follows the sliders on screen while you drag, on JPEG and RAW
+* Preferences › Preview display: GPU direct or Compatibility, with an automatic switch if the GPU shows nothing
+* Work spread over the phone's chip: render thread, fast and efficient cores, performance hints, smaller drafts when warm
