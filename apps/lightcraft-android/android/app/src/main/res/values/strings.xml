@@ -919,14 +919,9 @@
     <string name="tool_selective">Control points</string>
     <string name="tool_face">Face</string>
     <string name="tool_lens_blur">Lens blur</string>
-    <string name="no_face_found">No face found: tap each eye.</string>
     <string name="detecting_faces">Looking for faces…</string>
-    <string name="red_eye_hint">Tap an eye to fix it alone, or a circled one to pick it.</string>
+    <string name="red_eye_hint">Tap a missed eye to fix it, a fixed one to turn it off.</string>
     <string name="detect_eyes">Find eyes</string>
-    <string name="animal_eyes">Animal eyes</string>
-    <string name="delete_eye">Remove the eye</string>
-    <string name="red_eye_pupil">Pupil</string>
-    <string name="intensity">Strength</string>
     <string name="brightness">Brightness</string>
     <string name="points_hint">Tap to add a point; drag it to move it, pinch to size it.</string>
     <string name="delete_point">Remove the point</string>
@@ -1125,4 +1120,14 @@
     <string name="adpf_unsupported">not on this phone</string>
     <string name="adpf_waiting">starting</string>
     <string name="adpf_old">needs Android 12</string>
+    <!-- Red eye 1.0.2 (reference method): sliders, tap, diagnostic view -->
+    <string name="red_eye_darken">Darken</string>
+    <string name="red_eye_pupil_size">Pupil size</string>
+    <string name="red_eye_softness">Edge softness</string>
+    <string name="red_eye_searching">Searching for red eyes…</string>
+    <string name="red_eye_on">Correction on</string>
+    <string name="red_eye_off">Correction off</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="red_eye_diagnostic">Red eye diagnostic view</string>
+    <string name="red_eye_diagnostic_note">Shows each mask\'s outline, its search circle and the redness before and after</string>
 </resources>

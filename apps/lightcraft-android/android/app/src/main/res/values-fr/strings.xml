@@ -936,14 +936,9 @@
     <string name="tool_selective">Points de contrôle</string>
     <string name="tool_face">Visage</string>
     <string name="tool_lens_blur">Flou d’objectif</string>
-    <string name="no_face_found">Aucun visage trouvé : touchez chaque œil.</string>
     <string name="detecting_faces">Recherche des visages…</string>
-    <string name="red_eye_hint">Touchez un œil pour le corriger seul, ou un œil entouré pour le choisir.</string>
+    <string name="red_eye_hint">Touchez un œil manqué pour le corriger, un œil corrigé pour l\'annuler.</string>
     <string name="detect_eyes">Trouver les yeux</string>
-    <string name="animal_eyes">Yeux d’animaux</string>
-    <string name="delete_eye">Retirer l’œil</string>
-    <string name="red_eye_pupil">Pupille</string>
-    <string name="intensity">Intensité</string>
     <string name="brightness">Luminosité</string>
     <string name="points_hint">Touchez pour ajouter un point ; faites-le glisser, pincez pour sa taille.</string>
     <string name="delete_point">Retirer le point</string>
@@ -1145,4 +1140,14 @@
     <string name="adpf_unsupported">absent sur ce téléphone</string>
     <string name="adpf_waiting">démarrage</string>
     <string name="adpf_old">Android 12 requis</string>
+    <!-- Red eye 1.0.2 (reference method): sliders, tap, diagnostic view -->
+    <string name="red_eye_darken">Assombrir</string>
+    <string name="red_eye_pupil_size">Taille pupille</string>
+    <string name="red_eye_softness">Douceur du bord</string>
+    <string name="red_eye_searching">Recherche des yeux rouges…</string>
+    <string name="red_eye_on">Correction activée</string>
+    <string name="red_eye_off">Correction désactivée</string>
+    <string name="diagnostics">Diagnostic</string>
+    <string name="red_eye_diagnostic">Diagnostic yeux rouges</string>
+    <string name="red_eye_diagnostic_note">Affiche le contour de chaque masque, son cercle de recherche et la rougeur avant et après</string>
 </resources>

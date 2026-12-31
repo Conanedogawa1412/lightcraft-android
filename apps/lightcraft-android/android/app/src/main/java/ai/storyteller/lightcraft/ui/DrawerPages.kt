@@ -218,6 +218,10 @@ fun PreferencesPage(vm: AppViewModel, onBack: () -> Unit) {
                 PageSwitch(tr(R.string.render_stats), tr(R.string.render_stats_note), vm.showRenderStats) { vm.setRenderStats(it) }
             }
         }
+        PageGroup {
+            PageHeading(tr(R.string.diagnostics))
+            PageSwitch(tr(R.string.red_eye_diagnostic), tr(R.string.red_eye_diagnostic_note), vm.showRedEyeDiagnostic) { vm.setRedEyeDiagnostic(it) }
+        }
     }
 }
 

@@ -35,12 +35,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -189,48 +193,53 @@ private fun radial(shape: JSONObject, x: Double, y: Double, rx: Double, ry: Doub
 
 // ------------------------------------------------------------------ red eye
 
-/** A red eye correction, as the engine keeps it (`red_eye` in the settings). */
+/** A red eye correction, as the engine keeps it (`red_eye` in the settings; read only: the engine's commands change them). */
 data class RedEyeSpot(
     val x: Double,
     val y: Double,
     val rx: Double,
-    val ry: Double,
-    val pupil: Double,
     val darken: Double,
-    val pet: Boolean,
-    val catchlight: JSONObject?,
-    /** The red pupil's outline the engine found (kept as it is; the face's points are never kept). */
-    val mask: JSONArray? = null,
+    val pupilSize: Double,
+    val feather: Double,
+    val enabled: Boolean,
+    val manual: Boolean,
 ) {
-    fun json(): JSONObject = JSONObject()
-        .put("center", JSONObject().put("x", x).put("y", y))
-        .put("rx", rx).put("ry", ry).put("pupil_size", pupil).put("darken", darken).put("pet", pet)
-        .put("catchlight", catchlight ?: JSONObject.NULL)
-        .also { o -> mask?.takeIf { !pet }?.let { o.put("pupil", it) } }
-
     companion object {
-        fun of(o: JSONObject) = RedEyeSpot(
-            o.optJSONObject("center")?.num("x") ?: 0.5, o.optJSONObject("center")?.num("y") ?: 0.5,
-            o.num("rx"), o.num("ry"), o.num("pupil_size"), o.num("darken"), o.optBoolean("pet"), o.optJSONObject("catchlight"),
-            o.optJSONArray("pupil"),
-        )
+        fun of(o: JSONObject): RedEyeSpot {
+            val c = o.opt("center")
+            val (x, y) = when (c) {
+                is JSONObject -> c.num("x") to c.num("y")
+                is JSONArray -> c.optDouble(0, 0.5) to c.optDouble(1, 0.5)
+                else -> 0.5 to 0.5
+            }
+            return RedEyeSpot(
+                x, y, max(o.num("rx"), o.num("ry")), o.optDouble("darken", 45.0), o.optDouble("pupil_size", 50.0), o.optDouble("feather", 50.0),
+                o.optBoolean("enabled", true), o.optBoolean("manual", false),
+            )
+        }
     }
 }
+
+/** What the red eye search sees (`redeye.diagnose`), for the diagnostic view: on the screen only, never kept. */
+data class RedEyeDiagnosis(val json: JSONObject)
 
 @Stable
 class RedEyeState {
     var eyes by mutableStateOf<List<RedEyeSpot>>(emptyList())
-    var selected by mutableIntStateOf(-1)
-    var detecting by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+    var diagnosis by mutableStateOf<RedEyeDiagnosis?>(null)
+
+    /** The last tap (the photo's coordinates) and the radius searched round it, for the diagnostic view. */
+    var tap by mutableStateOf<Triple<Double, Double, Double>?>(null)
 }
 
 /**
- * Red eye, with the built-in face landmarks (MediaPipe Face Landmarker, in the engine, on the GPU
- * when it can): Auto corrects every red pupil of every face in one go; a tap on an eye finds that
- * eye again and corrects it alone (a face in profile or an animal: the roundest red spot, or a
- * pet's glow, where it was touched). The engine keeps each pupil's outline only, never the face's
- * points. Intensity (how dark the pupil goes) and the pupil's size are sliders, for the eye picked
- * or all; Animal eyes treats green and yellow reflections instead.
+ * Red eye, by the reference method (`redeye_reference.py`, ported to the engine as it is): "Auto" finds and
+ * corrects every red pupil of the photo at once, at full resolution; the built-in face landmarks, when they find
+ * a face, only check that each pupil is in an eye. A tap on a missed eye searches a red pupil round the point; a
+ * tap on a corrected eye turns its correction off (and on again). Darken, pupil size (±15 % on the mask) and edge
+ * softness apply to every correction; the colours are replaced on the GPU at the very end of the rendering. With
+ * the diagnostic view (Preferences), each mask's outline, its search circle and the redness before and after.
  */
 object RedEyeTool : CustomTool {
     private fun state(ed: EditorState) = (ed.toolState as? RedEyeState) ?: RedEyeState().also { ed.toolState = it }
@@ -242,103 +251,100 @@ object RedEyeTool : CustomTool {
         ed.toolState = st
         vm.launch {
             load(vm, ed)
-            if (st.eyes.isEmpty()) detect(vm, ed)
+            if (st.eyes.isEmpty()) auto(vm, ed)
         }
     }
 
+    /** The corrections read back, and what the search sees when the diagnostic view is on. */
     private suspend fun load(vm: AppViewModel, ed: EditorState) {
+        val st = state(ed)
         val json = vm.engineRead { JSONObject(execute("develop.get", "{}")) } ?: return
-        val list = json.optJSONArray("red_eye") ?: JSONArray()
-        state(ed).eyes = (0 until list.length()).mapNotNull { list.optJSONObject(it)?.let(RedEyeSpot::of) }
+        val settings = json.optJSONObject("settings") ?: json
+        val list = settings.optJSONArray("red_eye") ?: JSONArray()
+        st.eyes = (0 until list.length()).mapNotNull { list.optJSONObject(it)?.let(RedEyeSpot::of) }
+        st.diagnosis = if (vm.showRedEyeDiagnostic) vm.engineRead { RedEyeDiagnosis(JSONObject(execute("redeye.diagnose", "{}"))) } else null
     }
 
-    /** Every red eye of every face, at once (`redeye.auto`): how many, and the detection's time. */
-    private fun detect(vm: AppViewModel, ed: EditorState) {
+    /** Every red eye at once (`redeye.auto`). */
+    private fun auto(vm: AppViewModel, ed: EditorState) {
         val st = state(ed)
-        if (st.detecting) return
-        st.detecting = true
+        if (st.busy) return
+        st.busy = true
+        st.tap = null
         var result: JSONObject? = null
-        val darken = (st.eyes.getOrNull(st.selected) ?: st.eyes.firstOrNull())?.darken ?: 60.0
         vm.toolEdit(after = {
-            st.detecting = false
+            st.busy = false
             val r = result
             vm.launch { load(vm, ed) }
             when {
                 r == null -> vm.tell(tr(R.string.something_went_wrong))
-                r.optInt("faces") == 0 -> vm.tell(tr(R.string.no_face_found))
                 r.optInt("corrected") == 0 -> vm.tell(tr(R.string.no_red_eye_found))
                 else -> vm.tell(tr(R.string.red_eyes_fixed, r.optInt("corrected").toString(), (r.optJSONObject("ms")?.optDouble("total") ?: 0.0).roundToInt().toString()))
             }
         }) { s ->
-            result = runCatching { JSONObject(s.execute("redeye.auto", JSONObject().put("darken", darken).toString())) }.getOrNull()
+            result = runCatching { JSONObject(s.execute("redeye.auto", "{}")) }.getOrNull()
         }
     }
 
-    /** The eye at `(x, y)` (the photo's coordinates) found again and corrected alone (`redeye.at`). */
-    private fun fixAt(vm: AppViewModel, ed: EditorState, x: Double, y: Double) {
+    /** A tap at `(x, y)` (upright uncropped photo, 0..1): a corrected eye on/off, or a red pupil searched round it (`redeye.at`). */
+    private fun tapAt(vm: AppViewModel, ed: EditorState, x: Double, y: Double) {
         val st = state(ed)
-        if (st.detecting) return
-        st.detecting = true
+        if (st.busy) return
+        st.busy = true
         var result: JSONObject? = null
-        val darken = (st.eyes.getOrNull(st.selected) ?: st.eyes.lastOrNull())?.darken ?: 60.0
         vm.toolEdit(after = {
-            st.detecting = false
+            st.busy = false
+            val r = result
+            st.tap = r?.optDouble("searchRadius")?.takeIf { !it.isNaN() }?.let { Triple(x, y, it) }
             vm.launch { load(vm, ed) }
-            when (result?.optString("kind")) {
-                "face", "spot", "pet" -> Unit
-                "noRed" -> vm.tell(tr(R.string.no_red_eye_here))
+            when (r?.optString("action")) {
+                "added" -> Unit
+                "toggled" -> vm.tell(tr(if (r.optBoolean("enabled")) R.string.red_eye_on else R.string.red_eye_off))
+                null -> vm.tell(tr(R.string.something_went_wrong))
                 else -> vm.tell(tr(R.string.no_red_eye_here))
             }
         }) { s ->
-            result = runCatching { JSONObject(s.execute("redeye.at", JSONObject().put("point", JSONArray().put(x).put(y)).put("darken", darken).toString())) }.getOrNull()
+            result = runCatching { JSONObject(s.execute("redeye.at", JSONObject().put("point", JSONArray().put(x).put(y)).toString())) }.getOrNull()
         }
     }
 
-    /** Write the eyes back (all of them: the engine keeps a list), live while a slider moves. */
-    private fun write(vm: AppViewModel, eyes: List<RedEyeSpot>) {
-        val list = JSONArray(eyes.map { it.json() })
-        vm.liveEdit("redeye", "Red Eye") { execute("develop.merge", JSONObject().put("settings", JSONObject().put("red_eye", list)).put("label", "Red Eye").toString()) }
+    /** A slider on every correction (`redeye.adjust`), live while it moves. */
+    private fun adjust(vm: AppViewModel, ed: EditorState, key: String, v: Double) {
+        val st = state(ed)
+        st.eyes = st.eyes.map {
+            when (key) {
+                "darken" -> it.copy(darken = v)
+                "pupilSize" -> it.copy(pupilSize = v)
+                else -> it.copy(feather = v)
+            }
+        }
+        vm.liveEdit("redeye", "Red Eye") { execute("redeye.adjust", JSONObject().put(key, v).toString()) }
     }
 
-    private fun changeEyes(vm: AppViewModel, ed: EditorState, f: (RedEyeSpot) -> RedEyeSpot) {
-        val st = state(ed)
-        st.eyes = st.eyes.mapIndexed { i, e -> if (st.selected < 0 || i == st.selected) f(e) else e }
-        write(vm, st.eyes)
-    }
+    private fun done(vm: AppViewModel, ed: EditorState) = vm.liveDone { vm.launch { load(vm, ed) } }
 
     override fun params(vm: AppViewModel, ed: EditorState): List<PanelParam> {
         val st = state(ed)
-        val e = st.eyes.getOrNull(st.selected) ?: st.eyes.firstOrNull()
-        val size = (e?.rx ?: 0.015) * 1000
+        val e = st.eyes.firstOrNull()
+        fun slider(id: String, key: String, label: String, value: Double, default: Double) = PanelParam(
+            id, label, virtualControl(id, label, value, 0.0, 100.0, default, track = ai.storyteller.lightcraft.core.SliderTrack.Plain),
+            change = { v -> adjust(vm, ed, key, v) }, finish = { done(vm, ed) },
+            reset = { adjust(vm, ed, key, default); done(vm, ed) },
+        )
+        if (st.eyes.isEmpty()) return emptyList()
         return listOf(
-            PanelParam("re.size", tr(R.string.size), virtualControl("re.size", tr(R.string.size), size, 3.0, 80.0, 15.0, 0.5, 1, ai.storyteller.lightcraft.core.SliderTrack.Plain), change = { v -> changeEyes(vm, ed) { it.copy(rx = v / 1000, ry = v / 1000) } }, finish = { vm.liveDone() }, reset = { changeEyes(vm, ed) { it.copy(rx = 0.015, ry = 0.015) }; vm.liveDone() }),
-            PanelParam("re.pupil", tr(R.string.red_eye_pupil), virtualControl("re.pupil", tr(R.string.red_eye_pupil), e?.pupil ?: 50.0, 0.0, 100.0, 50.0, track = ai.storyteller.lightcraft.core.SliderTrack.Plain), change = { v -> changeEyes(vm, ed) { it.copy(pupil = v) } }, finish = { vm.liveDone() }, reset = { changeEyes(vm, ed) { it.copy(pupil = 50.0) }; vm.liveDone() }),
-            PanelParam("re.darken", tr(R.string.intensity), virtualControl("re.darken", tr(R.string.intensity), e?.darken ?: 50.0, 0.0, 100.0, 50.0, track = ai.storyteller.lightcraft.core.SliderTrack.Plain), change = { v -> changeEyes(vm, ed) { it.copy(darken = v) } }, finish = { vm.liveDone() }, reset = { changeEyes(vm, ed) { it.copy(darken = 50.0) }; vm.liveDone() }),
+            slider("re.darken", "darken", tr(R.string.red_eye_darken), e?.darken ?: 45.0, 45.0),
+            slider("re.size", "pupilSize", tr(R.string.red_eye_pupil_size), e?.pupilSize ?: 50.0, 50.0),
+            slider("re.feather", "feather", tr(R.string.red_eye_softness), e?.feather ?: 50.0, 50.0),
         )
     }
 
     @Composable
     override fun Extras(vm: AppViewModel, ed: EditorState) {
         val st = state(ed)
-        val pet = st.eyes.isNotEmpty() && (st.eyes.getOrNull(st.selected) ?: st.eyes.first()).pet
-        Hint(if (st.detecting) tr(R.string.detecting_faces) else tr(R.string.red_eye_hint))
+        Hint(if (st.busy) tr(R.string.red_eye_searching) else tr(R.string.red_eye_hint))
         ChipRow {
-            item { ToolChip(tr(R.string.red_eye_auto), enabled = !st.detecting) { detect(vm, ed) } }
-            item {
-                ToolChip(tr(R.string.animal_eyes), on = pet, enabled = st.eyes.isNotEmpty()) {
-                    changeEyes(vm, ed) { it.copy(pet = !pet) }
-                    vm.liveDone()
-                }
-            }
-            item {
-                ToolChip(tr(R.string.delete_eye), enabled = st.selected in st.eyes.indices) {
-                    val i = st.selected
-                    st.eyes = st.eyes.filterIndexed { j, _ -> j != i }
-                    st.selected = -1
-                    write(vm, st.eyes)
-                    vm.liveDone()
-                }
-            }
+            item { ToolChip(tr(R.string.red_eye_auto), enabled = !st.busy) { auto(vm, ed) } }
         }
     }
 
@@ -346,19 +352,15 @@ object RedEyeTool : CustomTool {
     override fun Overlay(vm: AppViewModel, ed: EditorState, geometry: ViewGeometry, imageSize: IntSize, modifier: Modifier) {
         val st = state(ed)
         val map = ImageMap(geometry, imageSize.width, imageSize.height)
+        val diagnosis = st.diagnosis?.json?.takeIf { vm.showRedEyeDiagnostic }
+        val measurer = rememberTextMeasurer()
         Canvas(
             modifier.pointerInput(geometry, imageSize) {
                 zoneGestures(
                     onTap = { p ->
                         val view = IntSize(size.width, size.height)
-                        val at = screenToImage(p, view, imageSize)
-                        val hit = st.eyes.indexOfFirst { e -> (map.image(e.x, e.y) - at).getDistance() <= map.pixels(e.rx) * 1.4f + 12f }
-                        if (hit >= 0) {
-                            st.selected = if (st.selected == hit) -1 else hit
-                        } else {
-                            val (x, y) = map.photo(at)
-                            fixAt(vm, ed, x, y)
-                        }
+                        val (x, y) = map.photo(screenToImage(p, view, imageSize))
+                        tapAt(vm, ed, x, y)
                     },
                     onStart = {},
                     onMove = { _, _, _ -> },
@@ -368,18 +370,58 @@ object RedEyeTool : CustomTool {
         ) {
             val view = IntSize(size.width.roundToInt(), size.height.roundToInt())
             val k = imageScale(view, imageSize)
-            st.eyes.forEachIndexed { i, e ->
-                val c = imageToScreen(map.image(e.x, e.y), view, imageSize)
-                val r = map.pixels(e.rx) * k
-                drawCircle(Color.Black.copy(alpha = 0.4f), r, c, style = Stroke(3.dp.toPx()))
-                drawCircle(if (i == st.selected) Lc.highlight else Color.White, r, c, style = Stroke(1.5.dp.toPx()))
+            fun at(x: Double, y: Double) = imageToScreen(map.image(x, y), view, imageSize)
+            val thin = 1.5.dp.toPx()
+            if (diagnosis == null) {
+                // each correction circled; a dashed circle for one turned off
+                st.eyes.forEach { e ->
+                    val c = at(e.x, e.y)
+                    val r = map.pixels(e.rx) * k * 1.35f + 4.dp.toPx()
+                    val dash = if (e.enabled) null else PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))
+                    drawCircle(Color.Black.copy(alpha = 0.4f), r, c, style = Stroke(3.dp.toPx(), pathEffect = dash))
+                    drawCircle(Color.White, r, c, style = Stroke(thin, pathEffect = dash))
+                }
+                return@Canvas
             }
+            // the diagnostic view: the face landmarks' eyes (magenta), each correction's search circle (yellow,
+            // dashed when off) and its mask's outline (green), the radius a tap searched (cyan), the redness
+            val px = { r: Double -> map.pixels(r) * k }
+            val faceEyes = diagnosis.optJSONArray("faceEyes") ?: JSONArray()
+            for (i in 0 until faceEyes.length()) {
+                val f = faceEyes.optJSONObject(i) ?: continue
+                val c = f.optJSONArray("center") ?: continue
+                drawCircle(Color(0xFFFF4FD8), px(f.num("r")), at(c.optDouble(0), c.optDouble(1)), style = Stroke(thin))
+            }
+            val corrections = diagnosis.optJSONArray("corrections") ?: JSONArray()
+            for (i in 0 until corrections.length()) {
+                val o = corrections.optJSONObject(i) ?: continue
+                val c = o.optJSONArray("center") ?: continue
+                val mid = at(c.optDouble(0), c.optDouble(1))
+                val on = o.optBoolean("enabled", true)
+                val dash = if (on) null else PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx()))
+                val circle = px(o.num("circleR"))
+                drawCircle(Color.Black.copy(alpha = 0.35f), circle, mid, style = Stroke(3.dp.toPx(), pathEffect = dash))
+                drawCircle(Color(0xFFFFE14D), circle, mid, style = Stroke(thin, pathEffect = dash))
+                val outline = o.optJSONArray("outline") ?: JSONArray()
+                for (j in 0 until outline.length()) {
+                    val seg = outline.optJSONArray(j) ?: continue
+                    val a = seg.optJSONArray(0) ?: continue
+                    val b = seg.optJSONArray(1) ?: continue
+                    drawLine(Color(0xFF3CFF6B), at(a.optDouble(0), a.optDouble(1)), at(b.optDouble(0), b.optDouble(1)), strokeWidth = thin)
+                }
+                val label = "%.2f → %.2f".format(o.num("rednessBefore"), o.num("rednessAfter"))
+                val text = measurer.measure(label, TextStyle(color = Color.White, fontSize = 11.sp, background = Color.Black.copy(alpha = 0.55f)))
+                drawText(text, topLeft = Offset(mid.x - text.size.width / 2f, mid.y + circle + 3.dp.toPx()))
+            }
+            st.tap?.let { (x, y, r) -> drawCircle(Color(0xFF4DE1FF), px(r), at(x, y), style = Stroke(thin, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))) }
         }
     }
 
     override fun applied(vm: AppViewModel, ed: EditorState) = "redEye" in ed.modifiedGroups
 
     override fun delete(vm: AppViewModel, ed: EditorState) {
+        state(ed).eyes = emptyList()
+        state(ed).diagnosis = null
         vm.toolEdit(after = vm::refreshStack) { it.execute("develop.merge", JSONObject().put("settings", JSONObject().put("red_eye", JSONArray())).put("label", "Red Eye").toString()) }
     }
 }

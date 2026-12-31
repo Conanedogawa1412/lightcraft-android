@@ -761,6 +761,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var renderBackend by mutableStateOf<String?>(null)
         private set
 
+    /** The red eye tool's diagnostic view (Preferences): each mask's outline, its search circle, the redness. */
+    var showRedEyeDiagnostic by mutableStateOf(prefs.getBoolean("redEyeDiagnostic", false))
+        private set
+
+    fun setRedEyeDiagnostic(on: Boolean) {
+        showRedEyeDiagnostic = on
+        prefs.edit().putBoolean("redEyeDiagnostic", on).apply()
+    }
+
     fun setRenderStats(on: Boolean) {
         showRenderStats = on
         prefs.edit().putBoolean("renderStats", on).apply()
