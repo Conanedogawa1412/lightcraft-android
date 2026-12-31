@@ -43,3 +43,8 @@ android_logger = { version = "0.15", default-features = false }
 [dev-dependencies]
 # examples/bench_render.rs writes its test DNG
 lightcraft-raw = { workspace = true }
+# examples/redeye_bench.rs and redeye_ref_check.rs: the test portraits' eyes, their files, the reference masks, the port
+lightcraft-faces = { workspace = true }
+image = { workspace = true }
+lightcraft-pipeline = { workspace = true }
+lightcraft-develop = { workspace = true }

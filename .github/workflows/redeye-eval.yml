@@ -1,0 +1,101 @@
+# Red eye non-regression test: the app's red eye correction (the Rust port in the engine) against the reference
+# script it reproduces (tools/redeye-eval/redeye_reference.py, run here with OpenCV), on a test set that has no
+# photo of anyone in the repository:
+#
+# * generated pictures (tools/redeye-eval/synth.py): red pupils painted from a known mask, a small pupil, a brown
+#   iris, a JPEG stored on its side with an EXIF orientation, and a red ball with no red eye (must not change);
+# * the Open Images portraits listed in tools/redeye-eval/portraits.csv (CC BY 2.0, downloaded here and checked
+#   against their SHA-256), with red pupils painted from a known mask, in the variants the app meets (JPEG, EXIF
+#   orientations, raw DNG, edited and cropped, small pupils, eyes tapped one by one) and two with no red eye but
+#   a red round object near a face.
+#
+# Fails if the app's mask or picture differs from the script's by more than 2/255 anywhere, or if a picture with
+# no red eye was changed. The before/after sheets, the reports and the photos' sources are the run's artifact.
+name: Red eye evaluation
+
+on:
+  push:
+    branches: ['v*-yeux-rouges*', 'main']
+    paths:
+      - 'crates/pipeline/src/redeye*.rs'
+      - 'crates/engine/src/cmd/redeye_ai.rs'
+      - 'crates/develop/src/settings.rs'
+      - 'crates/gpu/src/wgsl/pupil.wgsl'
+      - 'apps/lightcraft-android/examples/redeye_*.rs'
+      - 'tools/redeye-eval/**'
+      - '.github/workflows/redeye-eval.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  eval:
+    name: Rust port vs Python reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: redeye-eval
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      # the reference's own libraries (OpenCV with the contrib modules: the guided filter is in ximgproc)
+      - name: Python libraries
+        run: pip install 'numpy>=2,<3' pillow opencv-contrib-python-headless==4.10.0.84
+
+      - name: Build the test bench
+        run: cargo build --release --locked -p lightcraft-android --example redeye_bench --example redeye_ref_check
+
+      - name: Generated pictures (the app vs the script)
+        run: |
+          w="$RUNNER_TEMP/redeye"
+          python3 tools/redeye-eval/synth.py "$w/syn"
+          target/release/examples/redeye_bench --files "$w/syn" "$w/syn-app"
+          python3 tools/redeye-eval/compare.py --engine-dir "$w/syn-app/out" --out "$w/report/generated" \
+            "$w"/syn/syn_eyes.png "$w"/syn/syn_small.png "$w"/syn/syn_brown.png "$w"/syn/syn_exif6.jpg "$w"/syn/syn_noredeye_ball.png
+          { echo "## Generated pictures"; echo; cat "$w/report/generated/compare.md"; echo; } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Download the test portraits (Open Images, CC BY 2.0)
+        run: python3 tools/redeye-eval/fetch.py "$RUNNER_TEMP/redeye/portraits" --min 20
+
+      - name: Portraits through the app
+        run: target/release/examples/redeye_bench "$RUNNER_TEMP/redeye/portraits" "$RUNNER_TEMP/redeye/bench"
+
+      - name: Portraits (the app vs the script)
+        run: |
+          w="$RUNNER_TEMP/redeye"
+          files=$(python3 -c "import json,sys; print(' '.join(sys.argv[1] + '/cases/' + c['file'] for c in json.load(open(sys.argv[1] + '/cases.json')) if c.get('compare')))" "$w/bench")
+          python3 tools/redeye-eval/compare.py --engine-dir "$w/bench/out" --out "$w/report/portraits" $files
+          { echo "## Portraits: the app vs the reference script"; echo; cat "$w/report/portraits/compare.md"; echo; } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Portraits (redness left, change round the eye, red objects left alone)
+        if: always()
+        run: |
+          w="$RUNNER_TEMP/redeye"
+          python3 tools/redeye-eval/measure.py "$w/bench" --label "${GITHUB_REF_NAME} ${GITHUB_SHA::9}"
+          mkdir -p "$w/report/measures"
+          cp "$w"/bench/report/* "$w/report/measures/"
+          { echo "## Portraits: the correction measured"; echo; cat "$w/report/measures/results.md"; } >>"$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: redeye-eval
+          path: |
+            ${{ runner.temp }}/redeye/report/**/*.png
+            ${{ runner.temp }}/redeye/report/**/*.md
+            ${{ runner.temp }}/redeye/report/**/*.json
+            !${{ runner.temp }}/redeye/report/**/*_py.png
+          retention-days: 30
