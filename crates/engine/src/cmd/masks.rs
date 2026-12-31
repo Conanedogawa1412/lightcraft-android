@@ -20,9 +20,7 @@ fn cap_color_range_samples(shape: &mut MaskShape) {
 fn shape_from(kind: &str, p: &Value, c: &str) -> Result<MaskShape> {
     Ok(match kind {
         "brush" => MaskShape::Brush { strokes: vec![] },
-        "linear" => {
-            MaskShape::Linear { start: point(p, "start").unwrap_or(Point::new(0.5, 0.25)), end: point(p, "end").unwrap_or(Point::new(0.5, 0.6)) }
-        }
+        "linear" => MaskShape::Linear { start: point(p, "start").unwrap_or(Point::new(0.5, 0.25)), end: point(p, "end").unwrap_or(Point::new(0.5, 0.6)) },
         "radial" => MaskShape::Radial {
             center: point(p, "center").unwrap_or(Point::new(0.5, 0.5)),
             rx: f64_or(p, "rx", 0.22),
@@ -47,19 +45,12 @@ fn shape_from(kind: &str, p: &Value, c: &str) -> Result<MaskShape> {
             let samples: Vec<[f64; 3]> = p
                 .get("samples")
                 .and_then(Value::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|s| Some([s.get(0)?.as_f64()?, s.get(1)?.as_f64()?, s.get(2)?.as_f64()?]))
-                        .take(MAX_COLOR_RANGE_SAMPLES)
-                        .collect()
-                })
+                .map(|a| a.iter().filter_map(|s| Some([s.get(0)?.as_f64()?, s.get(1)?.as_f64()?, s.get(2)?.as_f64()?])).take(MAX_COLOR_RANGE_SAMPLES).collect())
                 .unwrap_or_default();
             MaskShape::ColorRange { samples, refine: f64_or(p, "refine", 50.0), area: None, picked: vec![], hue_first: bool_or(p, "hueFirst", false) }
         }
         "object" => MaskShape::Object { hint: points(p, "points"), exclude: points(p, "exclude"), seg: seg_param(p), detail: vec![], edge: 0.0 },
-        "prompt" => {
-            MaskShape::Prompt { text: str_param(p, "text").unwrap_or_default().trim().to_string(), seg: seg_param(p), detail: vec![], edge: 0.0 }
-        }
+        "prompt" => MaskShape::Prompt { text: str_param(p, "text").unwrap_or_default().trim().to_string(), seg: seg_param(p), detail: vec![], edge: 0.0 },
         other => {
             return Err(bad(
                 c,
@@ -241,11 +232,7 @@ pub(super) fn mask_id(p: &Value, active: Option<u32>, c: &str) -> Result<u32> {
 fn optional_index(p: &Value, key: &str, c: &str) -> Result<Option<usize>> {
     p.get(key)
         .filter(|v| !v.is_null())
-        .map(|v| {
-            v.as_u64()
-                .and_then(|v| usize::try_from(v).ok())
-                .ok_or_else(|| bad(c, format!("`{key}` must be a non-negative integer that fits in usize")))
-        })
+        .map(|v| v.as_u64().and_then(|v| usize::try_from(v).ok()).ok_or_else(|| bad(c, format!("`{key}` must be a non-negative integer that fits in usize"))))
         .transpose()
 }
 
@@ -1132,8 +1119,7 @@ pub fn specs() -> Vec<CommandSpec> {
                     pupil_size: f64_or(p, "pupilSize", d.pupil_size).clamp(0.0, 100.0),
                     darken: f64_or(p, "darken", d.darken).clamp(0.0, 100.0),
                     pet: bool_or(p, "pet", false),
-                    catchlight: None,
-                    pupil: None,
+                    ..d
                 };
                 let id = s.active().ok_or_else(|| bad(c, "no active photo"))?;
                 if s.develop_of(id).is_some_and(|d| d.red_eye.len() >= MAX_RED_EYES) {
@@ -1142,7 +1128,8 @@ pub fn specs() -> Vec<CommandSpec> {
                 let mut dd = (*s.develop_of(id).unwrap_or_default()).clone();
                 dd.red_eye.push(eye);
                 let n = dd.red_eye.len();
-                s.set_develop(id, dd, if eye.pet { "Pet Eye" } else { "Red Eye" })?;
+                let label = if dd.red_eye[n - 1].pet { "Pet Eye" } else { "Red Eye" };
+                s.set_develop(id, dd, label)?;
                 Ok(json!({"index": n - 1}))
             }
         ),

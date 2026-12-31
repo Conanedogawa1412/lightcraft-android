@@ -843,6 +843,10 @@ pub fn render(
             groups2(w, rows.min(h - y0), [16, 16]),
         );
     }
+    // red eye last, on the finished picture (`lightcraft_pipeline::redeye`): nothing after it brings a colour back
+    if !deep && !plan.eyes.is_empty() {
+        pupils(&mut cx, &out, &plan, req);
+    }
     if deep {
         let rendered = read_deep(&mut cx, &out, &plan, req);
         lap("finish + readback (deep)", &mut t, &mut cx);
@@ -947,7 +951,9 @@ fn read_deep(cx: &mut Cx<'_>, out: &Buf, plan: &Plan<'_>, req: &RenderRequest) -
         return None;
     }
     let samples = words.into_iter().map(|v| f32::from_bits(v & !DEEP_WRITTEN)).collect();
-    let deep = DeepImage { width: w, height: h, space: req.space, samples: DeepSamples::F32(samples) };
+    let mut deep = DeepImage { width: w, height: h, space: req.space, samples: DeepSamples::F32(samples) };
+    // red eye last (on the CPU: a deep render is an export, its eyes a few thousand pixels)
+    lightcraft_pipeline::redeye::apply_deep(&mut deep, &plan.eyes, req.space.luma());
     let deep = match plan.keep {
         Some(k) => deep.crop(k.x, k.y, k.w, k.h),
         None => deep,
@@ -959,6 +965,23 @@ fn read_deep(cx: &mut Cx<'_>, out: &Buf, plan: &Plan<'_>, req: &RenderRequest) -
         return None;
     }
     Some(Rendered { image, histogram, deep: Some(deep) })
+}
+
+/// The red eyes of `plan` corrected on the finished output `out` (`w × h` packed RGBA8), in place (`pupil.wgsl`,
+/// as `lightcraft_pipeline::redeye::apply_rgba8`).
+fn pupils(cx: &mut Cx<'_>, out: &Buf, plan: &Plan<'_>, _req: &RenderRequest) {
+    let n = plan.w * plan.h;
+    let mut p = vec![n as u32, plan.w as u32, plan.eyes.len() as u32];
+    let mut grids: Vec<f32> = Vec::new();
+    for fix in &plan.eyes {
+        p.extend(fix.words(grids.len()).map(f32::to_bits));
+        grids.extend_from_slice(&fix.grid.alpha);
+    }
+    if grids.is_empty() {
+        grids.push(0.0);
+    }
+    let grid = cx.gpu.upload(&grids);
+    cx.run("pupil_k", &p, &[Some(out), Some(&grid)], groups1(n));
 }
 
 /// The finished output `out` (`w × h` packed RGBA8) as a texture on the device, with its
@@ -1038,7 +1061,7 @@ fn linear(cx: &mut Cx<'_>, sampled: &Buf, info: &SourceInfo, plan: &Plan<'_>, ho
         lightcraft_pipeline::lin_cpu(&mut img, info, plan);
         cx.gpu.upload(rgb_words(&img))
     } else {
-        // `lin_cpu`'s order: white balance, defringe, spots, red eye
+        // `lin_cpu`'s order: white balance, defringe, spots
         let m = local::wb_matrix_for(info, s);
         let mut p = vec![m.is_some() as u32];
         p.extend(m.unwrap_or_default().iter().flatten().map(|v| v.to_bits()));
@@ -1049,16 +1072,7 @@ fn linear(cx: &mut Cx<'_>, sampled: &Buf, info: &SourceInfo, plan: &Plan<'_>, ho
         let out = cx.gpu.buffer(n * 3);
         map(cx, "wb_k", n, &p, [Some(sampled), None, None], &out);
         let out = defringe(cx, out, plan);
-        let out = spots(cx, out, plan);
-        if plan.eyes.is_empty() {
-            out
-        } else {
-            let mut p = vec![w as u32, plan.eyes.len() as u32];
-            p.extend(plan.eyes.iter().flat_map(|e| e.words()).map(f32::to_bits));
-            let eyed = cx.gpu.buffer(n * 3);
-            map(cx, "redeye_k", n, &p, [Some(&out), None, None], &eyed);
-            eyed
-        }
+        spots(cx, out, plan)
     };
     denoise(cx, img, plan, colour_noise)
 }

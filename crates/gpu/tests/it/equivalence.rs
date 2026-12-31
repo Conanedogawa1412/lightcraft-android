@@ -1074,7 +1074,7 @@ fn red_eye_matches() {
     // A face-like patch with a red pupil (left) and a glowing pet pupil (right).
     let src = Arc::new(Rgb32f::from_fn(800, 400, |x, y| {
         let d = |cx: f32, cy: f32| ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-        if d(250.0, 200.0) < 20.0 || d(400.0, 330.0) < 14.0 {
+        if d(250.0, 200.0) < 20.0 || d(400.0, 330.0) < 14.0 || d(650.0, 330.0) < 12.0 {
             [0.55, 0.05, 0.04]
         } else if d(560.0, 190.0) < 24.0 {
             [0.5, 0.7, 0.3]
@@ -1085,36 +1085,41 @@ fn red_eye_matches() {
         }
     }));
     let info = SourceInfo::default();
+    // the reference's masks at full resolution (soft discs), and a correction of 1.0.1 (no mask: a soft disc)
+    let mask = |cx: f32, cy: f32, r: f32| {
+        let n = (2.0 * r + 6.0) as u32;
+        let (x0, y0) = ((cx - r - 3.0) as u32, (cy - r - 3.0) as u32);
+        let a: Vec<f32> = (0..n * n).map(|k| (r - ((x0 + k % n) as f32 + 0.5 - cx).hypot((y0 + k / n) as f32 + 0.5 - cy) + 0.5).clamp(0.0, 1.0)).collect();
+        lightcraft_develop::AlphaMask::from_f32((800, 400), [x0, y0, n, n], &a)
+    };
+    let eye = |cx: f32, cy: f32, r: f32| lightcraft_develop::RedEye {
+        center: Point::new(f64::from(cx) / 800.0, f64::from(cy) / 400.0),
+        rx: f64::from(r) / 800.0,
+        ry: f64::from(r) / 400.0,
+        mask: mask(cx, cy, r),
+        ..Default::default()
+    };
     let eyes = vec![
-        lightcraft_develop::RedEye { center: Point::new(0.31, 0.5), rx: 0.06, ry: 0.05, darken: 70.0, ..Default::default() },
-        lightcraft_develop::RedEye {
-            center: Point::new(0.7, 0.48),
-            rx: 0.06,
-            ry: 0.06,
-            pupil_size: 60.0,
-            pet: true,
-            catchlight: Some(Point::new(-0.35, -0.35)),
-            ..Default::default()
-        },
-        // found by the face landmarks: an outlined pupil (a little oval)
-        lightcraft_develop::RedEye {
-            center: Point::new(0.5, 0.825),
-            rx: 0.03,
-            ry: 0.03,
-            pupil: Some(std::array::from_fn(|k| if k % 12 < 6 { 0.0175 } else { 0.0165 })),
-            ..Default::default()
-        },
+        lightcraft_develop::RedEye { darken: 70.0, ..eye(250.0, 200.0, 20.0) },
+        lightcraft_develop::RedEye { pupil_size: 80.0, feather: 80.0, ..eye(400.0, 330.0, 14.0) },
+        lightcraft_develop::RedEye { feather: 20.0, ..eye(650.0, 330.0, 12.0) },
+        lightcraft_develop::RedEye { center: Point::new(0.7, 0.475), rx: 0.03, ry: 0.03, ..Default::default() },
     ];
     let s = DevelopSettings { red_eye: eyes.clone(), ..Default::default() };
-    check("red + pet eye", &src, &info, &s, &RenderRequest::fit(800, 800));
+    check("red eye", &src, &info, &s, &RenderRequest::fit(800, 800));
     let g = lightcraft_gpu::render(&src, &info, &s, &RenderRequest::fit(800, 800), None).expect("gpu").image;
-    let (red, pet) = (g.data[200 * 800 + 250], g.data[190 * 800 + 560]);
-    assert!(red[0] < 80 && red[0].abs_diff(red[1]) < 10, "red pupil fixed on the GPU: {red:?}");
-    assert!(pet[1] < 80 && pet[0].abs_diff(pet[1]) < 5, "pet pupil darkened on the GPU: {pet:?}");
-    let outlined = g.data[330 * 800 + 400];
-    assert!(outlined[0] < 80 && outlined[0].abs_diff(outlined[1]) < 12, "outlined pupil fixed on the GPU: {outlined:?}");
-    check("red + pet eye (small)", &src, &info, &s, &RenderRequest::fit(300, 300));
-    // with a spot the scene-linear stage runs on the CPU (eyes included)
+    for (x, y) in [(250, 200), (400, 330), (650, 330)] {
+        let p = g.data[y * 800 + x];
+        assert!(p[0] < 80 && p[0].abs_diff(p[1]) < 3, "pupil fixed on the GPU at {x},{y}: {p:?}");
+    }
+    let legacy = g.data[190 * 800 + 560];
+    assert!(legacy[0].abs_diff(legacy[1]) < 3, "a 1.0.1 correction still renders: {legacy:?}");
+    check("red eye (small)", &src, &info, &s, &RenderRequest::fit(300, 300));
+    // cropped and straightened: the masks follow
+    let mut cropped = s.clone();
+    cropped.crop.geometry = lightcraft_geom::CropGeometry { rect: lightcraft_geom::Rect::new(0.1, 0.1, 0.95, 0.9), angle: 5.0 };
+    check("red eye cropped", &src, &info, &cropped, &RenderRequest::fit(700, 700));
+    // with a spot the scene-linear stage runs on the CPU (the eyes still at the end, on the GPU)
     let s = DevelopSettings {
         red_eye: eyes,
         spots: vec![Spot { points: vec![Point::new(0.1, 0.2)], size: 0.02, source_offset: Some(Point::new(0.05, 0.0)), ..Default::default() }],

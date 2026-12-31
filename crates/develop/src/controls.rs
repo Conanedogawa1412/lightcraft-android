@@ -449,10 +449,21 @@ pub static INDEXED: &[ControlSpec] = &[
         section: Section::RedEye,
         min: 0.0,
         max: 100.0,
-        default: 50.0,
+        default: 45.0,
         step: 1.0,
         decimals: 0,
         track: Gradient { from: "#d0d0d0", to: "#101010" },
+    },
+    ControlSpec {
+        id: "redEye.feather",
+        label: "Edge Softness",
+        section: Section::RedEye,
+        min: 0.0,
+        max: 100.0,
+        default: 50.0,
+        step: 1.0,
+        decimals: 0,
+        track: Plain,
     },
 ];
 
@@ -488,6 +499,7 @@ fn indexed_field<'a>(s: &'a mut DevelopSettings, id: &str) -> Option<&'a mut f64
             Some(match field {
                 "pupilSize" => &mut e.pupil_size,
                 "darken" => &mut e.darken,
+                "feather" => &mut e.feather,
                 _ => return None,
             })
         }

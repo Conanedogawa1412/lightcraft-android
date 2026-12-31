@@ -61,13 +61,15 @@ fn red_eye_commands_and_controls() {
     s.execute("redeye.add", &json!({"center": [0.6, 0.4], "rx": 0.03, "ry": 0.02, "darken": 80})).unwrap();
     let d = active_dev(&s);
     assert_eq!(d.red_eye.len(), 2);
-    assert_eq!((d.red_eye[0].pupil_size, d.red_eye[0].darken, d.red_eye[1].darken), (50.0, 50.0, 80.0));
+    // (darken 45 by default: the reference's 0.45)
+    assert_eq!((d.red_eye[0].pupil_size, d.red_eye[0].darken, d.red_eye[1].darken), (50.0, 45.0, 80.0));
     // per-eye sliders are develop controls
     s.execute("develop.set", &json!({"values": {"redEye.1.pupilSize": 70, "redEye.0.darken": 140}})).unwrap();
     let d = active_dev(&s);
     assert_eq!((d.red_eye[1].pupil_size, d.red_eye[0].darken), (70.0, 100.0));
     let ctl = s.execute("develop.controls", &json!({"section": "redEye"})).unwrap();
-    assert_eq!(ctl.as_array().unwrap().len(), 4, "{ctl}");
+    // (pupil size, darken and edge softness of each eye)
+    assert_eq!(ctl.as_array().unwrap().len(), 6, "{ctl}");
     // the render runs with eyes (detection falls back gracefully on a photo without red pupils)
     let id = s.active().unwrap();
     assert!(s.render_now(id, 200, 200).is_ok());
@@ -92,14 +94,100 @@ fn ai_red_eye_commands_leave_a_faceless_photo_alone() {
     assert_eq!((r["faces"].as_u64(), r["corrected"].as_u64()), (Some(0), Some(0)), "{r}");
     assert!(r["chip"].is_string(), "{r}");
     let r = s.execute("redeye.at", &json!({"point": [0.5, 0.5]})).unwrap();
-    assert!(matches!(r["kind"].as_str(), Some("none" | "noRed")), "{r}");
+    assert_eq!(r["action"], "none", "{r}");
+    assert!(r["searchRadius"].as_f64().unwrap() > 0.0, "{r}");
     assert!(active_dev(&s).red_eye.is_empty());
     assert!(s.execute("redeye.at", &json!({})).is_err());
+    // the reference alone (no face check) finds no red pupil on it either
+    let r = s.execute("redeye.auto", &json!({"faceCheck": false})).unwrap();
+    assert_eq!(r["corrected"].as_u64(), Some(0), "{r}");
+    let r = s.execute("redeye.diagnose", &json!({})).unwrap();
+    assert_eq!(r["corrections"].as_array().map(Vec::len), Some(0), "{r}");
     // the face tool's and the blemish search's faces come from the same built-in networks
     let r = s.execute("faces.find", &json!({})).unwrap();
     assert_eq!(r["faces"].as_array().map(Vec::len), Some(0), "{r}");
     let r = s.execute("spot.findBlemishes", &json!({})).unwrap();
     assert_eq!((r["faces"].as_u64(), r["added"].as_u64()), (Some(0), Some(0)), "{r}");
+}
+
+/// A photo with red pupils painted on (no face: the reference alone decides), found at full resolution, its
+/// masks kept in the settings; a tap toggles, the sliders move every correction, the diagnostic sees them.
+#[test]
+fn red_eye_reference_auto_tap_toggle_adjust_and_diagnose() {
+    let dir = std::env::temp_dir().join(format!("lc-redeye-reference-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (w, h) = (480u32, 300u32);
+    let eyes = [(170.0f32, 150.0f32), (310.0, 150.0)];
+    let img = lightcraft_raster::Rgba8::from_fn(w as usize, h as usize, |x, y| {
+        let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+        let mut c = [205u8, 165, 140];
+        for &(ex, ey) in &eyes {
+            let d = (px - ex).hypot(py - ey);
+            if d < 16.0 {
+                c = [95, 120, 135];
+            }
+            if d < 8.0 {
+                c = [225, 30, 30];
+            }
+            if (px - ex + 2.5).hypot(py - ey + 2.5) < 1.6 {
+                c = [250, 250, 250];
+            }
+        }
+        [c[0], c[1], c[2], 255]
+    });
+    let path = dir.join("red.png");
+    let png = crate::export::ExportOptions { format: crate::export::ExportFormat::Png, ..Default::default() };
+    std::fs::write(&path, crate::export::encode_image(&img, &png).unwrap()).unwrap();
+    let mut s = Session::new().with_fs();
+    s.execute("library.import", &json!({"paths": [path.to_string_lossy()]})).unwrap();
+    let id = s.catalog.photos().next().unwrap().id;
+    s.selection = crate::view::Selection { ids: vec![id], active: Some(id) };
+    let r = s.execute("redeye.auto", &json!({})).unwrap();
+    assert_eq!(r["corrected"].as_u64(), Some(2), "{r}");
+    assert_eq!(r["picture"], json!([w, h]), "found at full resolution: {r}");
+    let d = active_dev(&s);
+    assert_eq!(d.red_eye.len(), 2);
+    assert!(d.red_eye.iter().all(|e| e.mask.is_some() && e.enabled && !e.manual && e.darken == 45.0), "{:?}", d.red_eye);
+    // the masks survive the settings JSON
+    assert_eq!(lightcraft_develop::DevelopSettings::from_json(&d.to_json()).unwrap(), d);
+    // the pupils are dark in the render, the iris round them is not
+    let out = s.render_now(id, w as usize, h as usize).unwrap().image;
+    let at = |x: f32, y: f32| {
+        let (ow, oh) = (out.width as f32, out.height as f32);
+        let px = out.data[((y / h as f32 * oh) as usize) * out.width + (x / w as f32 * ow) as usize];
+        [px[0], px[1], px[2]]
+    };
+    let p = at(eyes[0].0 + 4.0, eyes[0].1 + 3.0);
+    assert!(p[0] < 90 && (p[0] as i32 - p[1] as i32).abs() < 25, "pupil {p:?}");
+    let iris = at(eyes[0].0 + 13.0, eyes[0].1);
+    assert!(iris[2] > iris[0], "iris {iris:?}");
+    // a tap on a corrected eye turns it off, again on
+    let pt = json!([eyes[1].0 / w as f32, eyes[1].1 / h as f32]);
+    let r = s.execute("redeye.at", &json!({"point": pt})).unwrap();
+    assert_eq!((r["action"].as_str(), r["enabled"].as_bool()), (Some("toggled"), Some(false)), "{r}");
+    let r = s.execute("redeye.at", &json!({"point": pt})).unwrap();
+    assert_eq!(r["enabled"].as_bool(), Some(true), "{r}");
+    // a tap finds an eye "Auto" missed
+    s.execute("redeye.toggle", &json!({"index": 1, "on": false})).unwrap();
+    let mut d = active_dev(&s);
+    d.red_eye.truncate(1);
+    s.set_develop(id, d, "test").unwrap();
+    let r = s.execute("redeye.at", &json!({"point": pt})).unwrap();
+    assert_eq!((r["action"].as_str(), r["tests"].as_str()), (Some("added"), Some("reference")), "{r}");
+    assert!(active_dev(&s).red_eye[1].manual && active_dev(&s).red_eye[1].search > 0.0);
+    // "Auto" again keeps the tapped one
+    s.execute("redeye.auto", &json!({})).unwrap();
+    assert_eq!(active_dev(&s).red_eye.len(), 2);
+    // the sliders, on every correction
+    s.execute("redeye.adjust", &json!({"darken": 70, "pupilSize": 80, "feather": 20})).unwrap();
+    assert!(active_dev(&s).red_eye.iter().all(|e| (e.darken, e.pupil_size, e.feather) == (70.0, 80.0, 20.0)));
+    // the diagnostic view's outline and circles
+    let r = s.execute("redeye.diagnose", &json!({})).unwrap();
+    let c = r["corrections"].as_array().unwrap();
+    assert_eq!(c.len(), 2, "{r}");
+    assert!(c.iter().all(|c| c["outline"].as_array().is_some_and(|o| o.len() > 8) && c["circleR"].as_f64().unwrap() > 0.0), "{r}");
+    assert!(c.iter().all(|c| c["rednessAfter"].as_f64().unwrap() < c["rednessBefore"].as_f64().unwrap()), "{r}");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

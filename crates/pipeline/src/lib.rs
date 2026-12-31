@@ -48,6 +48,7 @@ pub mod optics;
 pub mod output;
 pub mod profiles;
 pub mod redeye;
+pub mod redeye_ref;
 pub mod spots;
 pub mod straighten;
 pub mod tone;
@@ -440,7 +441,8 @@ pub struct Plan<'a> {
     /// measured after (everything before the colour NR), not the colour NR's own settings.
     pub noise_key: u64,
     /// Red eye / pet eye corrections with their detected pupils, in output pixels.
-    pub eyes: Vec<redeye::EyeK>,
+    /// Red eye corrections, applied to the finished picture ([`redeye`]).
+    pub eyes: Vec<redeye::Fix>,
     /// The whole frame's dehaze airlight, for a windowed render (which can't see the whole frame).
     pub fixed_air: Option<f32>,
     /// A windowed render works on a larger window when spots reach into it (see
@@ -538,13 +540,12 @@ pub fn plan<'a>(src: &Rgb32f, info: &SourceInfo, s: &'a DevelopSettings, req: &R
     };
     let geo = hash_of((format!("{frame:?}"), w, h));
     let (wb_t, wb_tint) = local::effective_wb(info, s);
-    let eyes = redeye::resolve(src, &s.red_eye, s.orientation, &frame, w, h, px_per_long);
+    let eyes = redeye::resolve(&s.red_eye, &frame, w, h);
     let d = &s.detail;
     let pre_nr_key = hash_of((
         geo,
         [wb_t, wb_tint, info.as_shot_temp, info.as_shot_tint].map(f64::to_bits),
         format!("{:?}", s.spots),
-        format!("{eyes:?}"),
         // defringe runs in this stage
         format!("{:?}", s.optics),
         // and the local tone mapping
@@ -666,6 +667,15 @@ pub fn lin_needs_cpu(s: &DevelopSettings, info: &SourceInfo) -> bool {
     defringe || !s.spots.is_empty() || local_tone::enabled(info, s)
 }
 
+/// The encoding of a render's 8-bit pixels: the display's primaries with the sRGB curve for a preview on a profiled
+/// display, otherwise the output space's.
+pub fn output_encoding(req: &RenderRequest) -> redeye::Encoding {
+    match &req.display {
+        Some(d) if req.depth == OutputDepth::U8 => redeye::Encoding { trc: output::OutputTrc::Srgb, luma: d.luma },
+        _ => redeye::Encoding { trc: req.space.trc(), luma: req.space.luma() },
+    }
+}
+
 /// The white-balanced, defringed, retouched image (before noise reduction): the CPU part of the
 /// scene-linear stage, in place.
 pub fn lin_cpu(img: &mut Rgb32f, info: &SourceInfo, p: &Plan<'_>) {
@@ -675,7 +685,6 @@ pub fn lin_cpu(img: &mut Rgb32f, info: &SourceInfo, p: &Plan<'_>) {
     local::white_balance(img, info, s);
     optics::defringe(img, s, p.px_per_long / optics::DEFRINGE_REF_LONG);
     spots::apply(img, &s.spots, &p.frame, p.px_per_long);
-    redeye::apply(img, &p.eyes);
 }
 
 /// The settings a render of `s` for `req` uses: the HDR edit for an [`OutputDepth::F32Hdr`]
@@ -804,7 +813,9 @@ fn render_impl(src: Src<'_>, info: &SourceInfo, s: &DevelopSettings, req: &Rende
         c.put(CacheEntry { src: a.clone(), geo, sampled, lin: Some((lin_key, lin)), colour_noise, planes });
     }
     if req.depth != OutputDepth::U8 {
-        let deep = finish::finish_deep(&prep, s, frame, info, req);
+        let mut deep = finish::finish_deep(&prep, s, frame, info, req);
+        // red eye last: nothing after it brings a colour back
+        redeye::apply_deep(&mut deep, &plan.eyes, req.space.luma());
         let deep = match plan.keep {
             Some(k) => deep.crop(k.x, k.y, k.w, k.h),
             None => deep,
@@ -814,7 +825,9 @@ fn render_impl(src: Src<'_>, info: &SourceInfo, s: &DevelopSettings, req: &Rende
         lap("finish (deep)", &mut t);
         return Rendered { image, histogram, deep: Some(deep) };
     }
-    let image = finish::finish(&prep, s, frame, info, req);
+    let mut image = finish::finish(&prep, s, frame, info, req);
+    // red eye last: nothing after it brings a colour back
+    redeye::apply_rgba8(&mut image, &plan.eyes, output_encoding(req));
     lap("finish", &mut t);
     let cut = |i: &Rgba8| match plan.keep {
         Some(k) => i.crop(k.x, k.y, k.w, k.h),
@@ -825,7 +838,6 @@ fn render_impl(src: Src<'_>, info: &SourceInfo, s: &DevelopSettings, req: &Rende
         None => Histogram::of_srgb8(&image),
     };
     lap("histogram", &mut t);
-    let mut image = image;
     let mask = overlay_alpha(req.overlay, &plan, &prep);
     let masks = overlay_alphas_all(req.overlay, &plan, &prep);
     visualize::apply(&mut image, req.overlay, &plan, mask.as_ref(), masks.as_deref());

@@ -1283,35 +1283,223 @@ impl Default for Spot {
 /// pixels x eyes; a sidecar, preset or agent with thousands could stall a render for hours (issue #2556).
 pub const MAX_RED_EYES: usize = 64;
 
-/// A red eye / pet eye correction: the user's ellipse (centre normalized, radii as fractions of
-/// the long edge); the pupil inside it is found automatically.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+/// A red eye correction on one pupil: where it was found (its centre and radius), and its soft mask found once on
+/// the photo at full resolution (`lightcraft_pipeline::redeye_ref`, the reference method). The colour under the mask
+/// is replaced at the very end of the development, after every other setting: a neutral grey, darkened, a flash's
+/// reflection kept.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RedEye {
+    /// The pupil's centre (normalized, on the upright uncropped photo).
     pub center: Point,
+    /// The pupil's radius as found (fractions of the width and of the height).
     pub rx: f64,
     pub ry: f64,
-    /// 0..100 (50 = the detected pupil).
+    /// 0..100: the mask scaled by ±15 % (50: as found).
     pub pupil_size: f64,
-    /// 0..100.
+    /// 0..100: the grey's darkening (45: the reference's 0.45).
     pub darken: f64,
-    pub pet: bool,
-    /// Pet eye catchlight: offset of its centre from the pupil centre, in pupil radii.
+    /// Kept for corrections of 1.0.1 and before (not used by new ones).
     #[serde(default)]
+    pub pet: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub catchlight: Option<Point>,
-    /// The red pupil found on the photo (by the face landmarks or round the point touched): its outline as
-    /// [`RED_EYE_CONTOUR`] distances from `center` (fractions of the long edge, evenly round, the first to the
-    /// right, turning clockwise on screen). Only this mask is kept, never the face's points. `None`: the pupil is
-    /// found inside the ellipse as the photo renders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pupil: Option<[f32; RED_EYE_CONTOUR]>,
+    /// Softness of the mask's edge, 0..100 (50: as found).
+    #[serde(default = "half", skip_serializing_if = "is_half")]
+    pub feather: f64,
+    /// Off: kept, not applied (a tap on the eye turns it back on).
+    #[serde(default = "yes", skip_serializing_if = "is_yes")]
+    pub enabled: bool,
+    /// Found by a tap (a search round the point touched) rather than by "Auto".
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub manual: bool,
+    /// The radius searched round the tap (fraction of the long edge), for the diagnostic view; 0 for "Auto".
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub search: f64,
+    /// The pupil's soft mask ([`AlphaMask`]). Only this mask is kept, never a face's points. `None`: a correction
+    /// of 1.0.1 or before (a soft disc then).
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "alpha_mask_json")]
+    pub mask: Option<AlphaMask>,
 }
 
-/// Points of a red pupil's outline ([`RedEye::pupil`]).
+/// Points of a red pupil's outline in a 1.0.1 correction ([`RedEye::pupil`]).
 pub const RED_EYE_CONTOUR: usize = 24;
+
+/// A pupil's soft mask at the resolution it was found at: opacities (0..65535) over a box of the upright photo
+/// (pixels `x0..x0 + w`, `y0..y0 + h` of an `img_w × img_h` picture), row by row. Written in the settings as
+/// `{"img": [W, H], "box": [x0, y0, w, h], "alpha": base64 of little-endian u16}`.
+#[derive(Clone, PartialEq)]
+pub struct AlphaMask {
+    pub img_w: u32,
+    pub img_h: u32,
+    pub x0: u32,
+    pub y0: u32,
+    pub w: u32,
+    pub h: u32,
+    pub alpha: std::sync::Arc<[u16]>,
+}
+
+impl AlphaMask {
+    /// `None` unless `alpha` holds `w × h` values, the box is in the picture and not over 4096 pixels a side.
+    pub fn new(img: (u32, u32), bx: [u32; 4], alpha: Vec<u16>) -> Option<AlphaMask> {
+        let [x0, y0, w, h] = bx;
+        let ok = w > 0 && h > 0 && w <= 4096 && h <= 4096 && x0 + w <= img.0 && y0 + h <= img.1 && alpha.len() == (w * h) as usize;
+        ok.then(|| AlphaMask { img_w: img.0, img_h: img.1, x0, y0, w, h, alpha: alpha.into() })
+    }
+
+    /// The mask of opacities `alpha` (0..1) over the box, cut to the box of its non-zero ones.
+    pub fn from_f32(img: (u32, u32), bx: [u32; 4], alpha: &[f32]) -> Option<AlphaMask> {
+        let [x0, y0, w, h] = bx;
+        let (w, h) = (w as usize, h as usize);
+        let q: Vec<u16> = alpha.iter().map(|a| (a.clamp(0.0, 1.0) * 65535.0).round() as u16).collect();
+        let rows: Vec<usize> = (0..h).filter(|&y| q[y * w..(y + 1) * w].iter().any(|&v| v > 0)).collect();
+        let cols: Vec<usize> = (0..w).filter(|&x| (0..h).any(|y| q[y * w + x] > 0)).collect();
+        let (&ry0, &ry1, &cx0, &cx1) = (rows.first()?, rows.last()?, cols.first()?, cols.last()?);
+        let (nw, nh) = (cx1 - cx0 + 1, ry1 - ry0 + 1);
+        let cut = (0..nh).flat_map(|y| q[(ry0 + y) * w + cx0..(ry0 + y) * w + cx0 + nw].to_vec()).collect();
+        AlphaMask::new(img, [x0 + cx0 as u32, y0 + ry0 as u32, nw as u32, nh as u32], cut)
+    }
+
+    /// The opacity at box pixel (x, y), 0..1 (0 outside).
+    pub fn at(&self, x: i64, y: i64) -> f32 {
+        if x < 0 || y < 0 || x >= i64::from(self.w) || y >= i64::from(self.h) {
+            return 0.0;
+        }
+        f32::from(self.alpha[(y * i64::from(self.w) + x) as usize]) / 65535.0
+    }
+}
+
+impl std::fmt::Debug for AlphaMask {
+    /// The box and a digest, not thousands of numbers (render keys print the settings).
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for v in self.alpha.iter() {
+            h = (h ^ u64::from(*v)).wrapping_mul(0x100_0000_01b3);
+        }
+        write!(f, "AlphaMask({}x{} {},{} {}x{} {h:016x})", self.img_w, self.img_h, self.x0, self.y0, self.w, self.h)
+    }
+}
+
+mod alpha_mask_json {
+    use super::AlphaMask;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+    pub fn encode(b: &[u8]) -> String {
+        let mut out = String::with_capacity(b.len().div_ceil(3) * 4);
+        for c in b.chunks(3) {
+            let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+            for i in 0..4 {
+                out.push(if i <= c.len() { ABC[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' });
+            }
+        }
+        out
+    }
+
+    pub fn decode(s: &str) -> Option<Vec<u8>> {
+        let mut out = Vec::with_capacity(s.len() / 4 * 3);
+        let (mut acc, mut bits) = (0u32, 0);
+        for ch in s.bytes().filter(|c| *c != b'=') {
+            acc = (acc << 6) | ABC.iter().position(|a| *a == ch)? as u32;
+            bits += 6;
+            if bits >= 8 {
+                bits -= 8;
+                out.push((acc >> bits & 0xff) as u8);
+            }
+        }
+        Some(out)
+    }
+
+    #[derive(Serialize, Deserialize)]
+    struct Json {
+        img: [u32; 2],
+        #[serde(rename = "box")]
+        bx: [u32; 4],
+        alpha: String,
+    }
+
+    pub fn serialize<S: Serializer>(m: &Option<AlphaMask>, s: S) -> Result<S::Ok, S::Error> {
+        match m {
+            Some(m) => {
+                let bytes: Vec<u8> = m.alpha.iter().flat_map(|v| v.to_le_bytes()).collect();
+                Json { img: [m.img_w, m.img_h], bx: [m.x0, m.y0, m.w, m.h], alpha: encode(&bytes) }.serialize(s)
+            }
+            None => s.serialize_none(),
+        }
+    }
+
+    /// A mask that doesn't read (another shape, not base64, the wrong size) is dropped, not an error.
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<AlphaMask>, D::Error> {
+        let v = Option::<serde_json::Value>::deserialize(d)?;
+        Ok(v.and_then(|v| serde_json::from_value::<Json>(v).ok()).and_then(|j| {
+            let bytes = decode(&j.alpha)?;
+            let alpha = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
+            AlphaMask::new((j.img[0], j.img[1]), j.bx, alpha)
+        }))
+    }
+}
+
+fn half() -> f64 {
+    50.0
+}
+
+fn is_half(v: &f64) -> bool {
+    *v == 50.0
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn is_yes(v: &bool) -> bool {
+    *v
+}
 
 impl Default for RedEye {
     fn default() -> Self {
-        Self { center: Point::new(0.5, 0.5), rx: 0.02, ry: 0.015, pupil_size: 50.0, darken: 50.0, pet: false, catchlight: None, pupil: None }
+        Self {
+            center: Point::new(0.5, 0.5),
+            rx: 0.02,
+            ry: 0.015,
+            pupil_size: 50.0,
+            darken: 45.0,
+            pet: false,
+            catchlight: None,
+            pupil: None,
+            feather: 50.0,
+            enabled: true,
+            manual: false,
+            search: 0.0,
+            mask: None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod alpha_mask_tests {
+    use super::*;
+
+    #[test]
+    fn masks_round_trip_through_json_and_bad_ones_drop() {
+        let alpha: Vec<f32> = (0..12).map(|i| if i % 4 == 0 { 0.0 } else { i as f32 / 12.0 }).collect();
+        let m = AlphaMask::from_f32((100, 80), [10, 20, 4, 3], &alpha).unwrap();
+        assert_eq!((m.x0, m.y0, m.w, m.h), (11, 20, 3, 3));
+        let e = RedEye { mask: Some(m), manual: true, search: 0.03, ..RedEye::default() };
+        let j = serde_json::to_string(&e).unwrap();
+        let back: RedEye = serde_json::from_str(&j).unwrap();
+        assert_eq!(back, e);
+        for (n, enc) in [(1, "AQ=="), (2, "AQI="), (3, "AQID")] {
+            assert_eq!(alpha_mask_json::encode(&[1, 2, 3][..n]), enc);
+            assert_eq!(alpha_mask_json::decode(enc).unwrap(), &[1, 2, 3][..n]);
+        }
+        // a 1.0.1 correction reads, with the new fields at their defaults
+        let old = r#"{"center":{"x":0.4,"y":0.5},"rx":0.02,"ry":0.02,"pupil_size":50,"darken":60,"pet":false,"catchlight":null}"#;
+        let o: RedEye = serde_json::from_str(old).unwrap();
+        assert!(o.enabled && !o.manual && o.mask.is_none() && o.feather == 50.0);
+        let bad = r#"{"center":{"x":0.4,"y":0.5},"rx":0.02,"ry":0.02,"pupil_size":50,"darken":60,"mask":{"img":[10,10],"box":[0,0,2,2],"alpha":"AQID"}}"#;
+        assert!(serde_json::from_str::<RedEye>(bad).unwrap().mask.is_none());
     }
 }
 

@@ -56,7 +56,6 @@ const MODULES: &[Module] = &[
             "chroma_k",
             "nr_col",
             "subsample",
-            "redeye_k",
             "xguided_pre",
             "xguided_ab",
             "xguided_apply",
@@ -92,6 +91,7 @@ const MODULES: &[Module] = &[
         bindings: &[("img", false, "f32"), ("log_l", false, "f32"), ("aux", false, "f32"), ("c", true, "f32"), ("alpha", true, "f32")],
         entries: &["shape", "combine", "finalize"],
     },
+    Module { src: include_str!("wgsl/pupil.wgsl"), bindings: &[("img", true, "u32"), ("grid", false, "f32")], entries: &["pupil_k"] },
     Module {
         src: include_str!("wgsl/present.wgsl"),
         bindings: &[("px", false, "u32"), ("dst", true, "u32"), ("count", true, "atomic<u32>")],
@@ -433,8 +433,7 @@ fn constants() -> String {
     s += &format!("const POINT_WORDS: u32 = {}u;\n", lightcraft_pipeline::colorops::POINT_WORDS);
     let y = lightcraft_pipeline::light_v3::PRO_Y;
     s += &format!("const PRO_Y = vec3<f32>({:?}, {:?}, {:?});\nconst LIGHT_N: u32 = {}u;\n", y[0], y[1], y[2], lightcraft_pipeline::light_v3::LUT_N);
-    s += &format!("const EYE_WORDS: u32 = {}u;\n", lightcraft_pipeline::redeye::EYE_WORDS);
-    s += &format!("const CONTOUR: u32 = {}u;\n", lightcraft_pipeline::redeye::CONTOUR);
+    s += &format!("const PUPIL_WORDS: u32 = {}u;\n", lightcraft_pipeline::redeye::PUPIL_WORDS);
     use lightcraft_pipeline::masks::{AUTO_TOL_CHROMA, AUTO_TOL_EV};
     s += &format!("const AUTO_TOL_EV: f32 = {AUTO_TOL_EV:?};\nconst AUTO_TOL_CHROMA: f32 = {AUTO_TOL_CHROMA:?};\n");
     s += &format!("const SHADOW_TINT_K: f32 = {:?};\n", lightcraft_pipeline::colorops::SHADOW_TINT);
