@@ -1,5 +1,8 @@
 # Étape C : yeux rouges par IA embarquée
 
+> Depuis la 1.0.2, la détection et la correction suivent la méthode de référence : voir
+> [v1.0.2-yeux-rouges.md](v1.0.2-yeux-rouges.md). Le modèle de points du visage ne sert plus qu'à vérifier.
+
 ## Modèle
 
 - **MediaPipe Face Landmarker** (détecteur BlazeFace « short range » + 478 points avec l'iris), licence

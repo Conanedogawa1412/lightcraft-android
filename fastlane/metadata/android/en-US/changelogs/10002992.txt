@@ -1,0 +1,4 @@
+* Red eye: new detection and correction, found on the full-size photo; the flash's reflection, the iris and the skin are kept
+* Auto fixes every red eye at once; tap a missed eye to fix it, a fixed one to turn it off
+* Sliders: darken, pupil size, edge softness; applied at the very end, after every other adjustment
+* Preferences: red eye diagnostic view (mask outline, search circle)
