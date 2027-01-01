@@ -11,6 +11,9 @@
 #
 # Fails if the app's mask or picture differs from the script's by more than 2/255 anywhere, or if a picture with
 # no red eye was changed. The before/after sheets, the reports and the photos' sources are the run's artifact.
+#
+# Started by a push that touches the red eye code or this test (on a release branch or main); by hand (Actions ›
+# Red eye evaluation › Run workflow) once this file is on the default branch.
 name: Red eye evaluation
 
 on:
